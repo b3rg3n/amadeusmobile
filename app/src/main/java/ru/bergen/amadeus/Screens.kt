@@ -18,31 +18,16 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun ChatScreen(session: ChatSession, active: Profile?, state: AppState, model: AmadeusViewModel, openSettings: () -> Unit) {
+fun ChatScreen(session: ChatSession, registry: Registry, connections: ConnectionsViewModel, configure: () -> Unit, state: AppState, model: AmadeusViewModel, openSettings: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
             ModalDrawerSheet(drawerState = drawer) {
-                Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
                     Text(stringResource(R.string.history), style = MaterialTheme.typography.headlineSmall)
-                    if (session.draft.isBlank() && state.turns.isEmpty()) {
-                        Text(stringResource(R.string.empty_history), Modifier.padding(vertical = 24.dp))
-                    } else {
-                        NavigationDrawerItem(
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            selected = true,
-                            onClick = { scope.launch { drawer.close() } },
-                            label = {
-                                Column {
-                                    Text(stringResource(if (session.draft.isBlank()) R.string.chat else R.string.draft), color = MaterialTheme.colorScheme.primary)
-                                    Text(session.draft.trimStart().ifBlank { state.turns.firstOrNull()?.prompt.orEmpty() }, maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                }
-                            }
-                        )
-                    }
+                    ChatHistory(state, model, registry.active) { scope.launch { drawer.close() } }
                     HorizontalDivider()
                     TextButton(onClick = { scope.launch { drawer.close() } }) {
                         Text(stringResource(R.string.return_chat))
@@ -68,7 +53,10 @@ fun ChatScreen(session: ChatSession, active: Profile?, state: AppState, model: A
             }
         ) { insets ->
             Column(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
-                Conversation(state, active, model)
+                androidx.compose.runtime.key(session.id) {
+                    ChatModel(state, registry, connections, model::choose, configure)
+                    Conversation(state, registry.forChat(session), model)
+                }
             }
         }
     }

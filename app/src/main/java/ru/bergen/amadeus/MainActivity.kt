@@ -54,7 +54,9 @@ class MainActivity : ComponentActivity() {
                         ConnectionsScreen(connections) { nav.popBackStack() }
                     }
                     composable("chat") {
-                        ChatScreen(session, registry.active, state, model) {
+                        ChatScreen(session, registry, connections, {
+                            nav.navigate("connections") { launchSingleTop = true }
+                        }, state, model) {
                             nav.navigate("settings") { launchSingleTop = true }
                         }
                     }

@@ -58,4 +58,14 @@
     <string name="detach">Убрать</string>
     <string name="photo_error">Не удалось прочитать фото. Выберите другое изображение.</string>
     <string name="photo_rejected">Запрос отклонён. Проверьте поддержку фото у выбранной модели и размер снимка.</string>
+    <string name="rename_chat">Переименовать</string>
+    <string name="delete_chat">Удалить диалог</string>
+    <string name="delete_question">Удалить «%1$s» вместе с сообщениями и черновиком? Отменить это действие нельзя.</string>
+    <string name="save_chat">Сохранить</string>
+    <string name="cancel_action">Отмена</string>
+    <string name="photo_lock">Чтобы сменить диалог, отправьте или уберите фото.</string>
+    <string name="chat_lock">Дождитесь завершения операции или остановите ответ, чтобы сменить диалог.</string>
+    <string name="missing_profile">Подключение недоступно. Выберите модель.</string>
+    <string name="chat_model">Модель диалога</string>
+    <string name="models_list">Модели</string>
 </resources>

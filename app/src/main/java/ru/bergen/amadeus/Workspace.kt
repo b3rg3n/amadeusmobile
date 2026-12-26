@@ -69,6 +69,18 @@ abstract class WorkspaceDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun ensureProject(project: Project)
 
+    @Update
+    abstract suspend fun update(session: ChatSession)
+
+    @Delete
+    abstract suspend fun remove(session: ChatSession)
+
+    @Query("SELECT * FROM sessions WHERE projectId=:project ORDER BY updatedAt DESC, rowid DESC")
+    abstract fun sessions(project: String): kotlinx.coroutines.flow.Flow<List<ChatSession>>
+
+    @Query("SELECT * FROM preferences WHERE sessionId=:id")
+    abstract suspend fun choices(id: String): List<ProviderPreferences>
+
     @Insert
     abstract suspend fun insert(session: ChatSession)
 
@@ -81,7 +93,7 @@ abstract class WorkspaceDao {
     @Query("SELECT * FROM sessions WHERE id=:id")
     abstract suspend fun session(id: String): ChatSession?
 
-    @Query("SELECT * FROM sessions WHERE projectId=:projectId ORDER BY updatedAt DESC LIMIT 1")
+    @Query("SELECT * FROM sessions WHERE projectId=:projectId ORDER BY updatedAt DESC, rowid DESC LIMIT 1")
     protected abstract suspend fun latest(projectId: String): ChatSession?
 
     @Transaction
@@ -101,10 +113,10 @@ abstract class WorkspaceDao {
     abstract suspend fun insert(turn: Turn)
 
     @Transaction
-    open suspend fun begin(turn: Turn) {
+    open suspend fun begin(turn: Turn, session: ChatSession) {
         insert(turn)
         save(ProviderPreferences(turn.sessionId, turn.providerId, turn.modelId, "agent", null))
-        check(updateDraft(turn.sessionId, "") == 1)
+        update(session)
     }
 
     @Update

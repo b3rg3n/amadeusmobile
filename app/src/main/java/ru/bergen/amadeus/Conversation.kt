@@ -23,9 +23,6 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
     val draft = state.session?.draft.orEmpty()
     Text(stringResource(R.string.agent), color = MaterialTheme.colorScheme.primary,
         style = MaterialTheme.typography.labelLarge)
-    Text(if (active == null) stringResource(R.string.offline)
-        else stringResource(R.string.current_model, active.name, active.model),
-        maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
     if (state.turns.isEmpty()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
@@ -66,14 +63,14 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
             }
         }
     }
-    OutlinedTextField(value = draft, onValueChange = model::editDraft, readOnly = state.starting,
+    OutlinedTextField(value = draft, onValueChange = model::editDraft, readOnly = state.starting || state.switching,
         modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.message)) },
         shape = MaterialTheme.shapes.extraLarge, maxLines = 4)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
-            enabled = !state.busy && !state.loadingPhoto) { Text(stringResource(R.string.photo)) }
+            enabled = !state.switching && !state.busy && !state.loadingPhoto) { Text(stringResource(R.string.photo)) }
         if (state.busy) Button(onClick = model::stop) { Text(stringResource(R.string.stop)) }
-        else Button(onClick = { active?.let(model::send) }, enabled = !active?.model.isNullOrBlank() &&
+        else Button(onClick = { active?.let(model::send) }, enabled = !state.switching && !active?.model.isNullOrBlank() &&
             !state.loadingPhoto && (draft.isNotBlank() || state.photo != null)) {
             Text(stringResource(R.string.send))
         }

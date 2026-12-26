@@ -23,6 +23,8 @@ data class AppState(
     val starting: Boolean = false,
     val loadingPhoto: Boolean = false,
     val photo: Photo? = null,
+    val switching: Boolean = false,
+    val choices: List<ProviderPreferences> = emptyList(),
     val notice: Int? = null
 )
 
@@ -30,7 +32,8 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     private val repository = (application as AmadeusApplication).repository
     private val mutableState = MutableStateFlow(AppState())
     val state = mutableState.asStateFlow()
-    private val drafts = Channel<suspend () -> Unit>(Channel.CONFLATED)
+    private val drafts = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    val sessions = repository.dao.sessions(LOCAL_PROJECT_ID)
     private val themes = Channel<Boolean>(Channel.CONFLATED)
 
     init {
@@ -57,7 +60,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     private var stream: ChatStream? = null
 
     fun attach(uri: android.net.Uri?) {
-        if (state.value.loadingPhoto || state.value.busy) return
+        if (state.value.switching || state.value.loadingPhoto || state.value.busy) return
         mutableState.update { it.copy(photo = null, notice = null, loadingPhoto = uri != null) }
         if (uri == null) return
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -70,17 +73,64 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // Serialize navigation, metadata changes and send behind pending draft writes.
+    private fun change(action: suspend WorkspaceDao.(ChatSession) -> String) {
+        val before = state.value
+        val active = before.session ?: return
+        if (before.switching || before.busy || before.loadingPhoto) return
+        mutableState.update { it.copy(switching = true) }
+        drafts.trySend {
+            try {
+                val next = repository.open { action(active) }
+                mutableState.update { old ->
+                    next.copy(darkMode = old.darkMode, storageError = old.storageError || next.storageError,
+                        photo = old.photo.takeIf { active.id == next.session?.id })
+                }
+            } finally {
+                mutableState.update { it.copy(switching = false) }
+            }
+        }
+    }
+
+    fun createChat(default: Profile?) = change {
+        val chat = ChatSession(title = getApplication<Application>().getString(R.string.chat),
+            providerId = default?.id, modelId = default?.model)
+        insert(chat)
+        chat.id
+    }
+
+    fun selectChat(id: String) = change { id }
+
+    fun renameChat(id: String, title: String) = change { active ->
+        require(title.isNotBlank())
+        update(checkNotNull(session(id)).copy(title = title.trim(), titleSource = "manual"))
+        active.id
+    }
+
+    fun deleteChat(id: String) = change { active ->
+        remove(checkNotNull(session(id)))
+        active.id
+    }
+
+    fun choose(profile: Profile) = change { active ->
+        require(profile.model.isNotBlank())
+        save(ProviderPreferences(active.id, profile.id, profile.model, "agent", null))
+        update(active.copy(providerId = profile.id, modelId = profile.model))
+        active.id
+    }
+
     fun stop() { stream?.stop() }
     override fun onCleared() = stop()
 
     fun send(profile: Profile) {
         val before = state.value
         val session = before.session ?: return
-        if (before.busy || before.loadingPhoto || profile.model.isBlank()) return
+        if (before.switching || before.busy || before.loadingPhoto || profile.model.isBlank()) return
         if (session.draft.isBlank() && before.photo == null) return
         val prompt = session.draft.ifBlank { getApplication<Application>().getString(R.string.describe_photo) }
         val turn = Turn(sessionId = session.id, position = (before.turns.lastOrNull()?.position ?: -1) + 1,
             providerId = profile.id, modelId = profile.model, prompt = prompt)
+        val sent = session.withTurn(turn).copy(draft = "")
         val request = ChatStream()
         stream = request
         mutableState.update { it.copy(busy = true, starting = true, notice = null) }
@@ -90,14 +140,17 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                 val started = kotlinx.coroutines.CompletableDeferred<Boolean>()
                 drafts.send {
                     try {
-                        repository.dao.begin(turn)
+                        repository.dao.begin(turn, sent)
                         started.complete(true)
                     } finally {
                         started.complete(false)
                     }
                 }
                 if (!started.await()) return@launch
-                mutableState.update { it.copy(session = session.copy(draft = ""), turns = before.turns + turn,
+                mutableState.update { it.copy(session = sent,
+                    choices = it.choices.filterNot { choice -> choice.providerId == profile.id } +
+                        ProviderPreferences(sent.id, profile.id, profile.model, "agent", null),
+                    turns = before.turns + turn,
                     photo = null, starting = false) }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     generate(request, profile, before, turn)
@@ -149,7 +202,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun editDraft(text: String) {
-        if (state.value.starting) return
+        if (state.value.switching || state.value.starting) return
         val session = mutableState.value.session?.copy(draft = text) ?: return
         mutableState.update { it.copy(session = session) }
         drafts.trySend { repository.saveDraft(session.id, session.draft) }
