@@ -42,12 +42,41 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     internal val api = (application as AmadeusApplication).api
     internal val cloud = MutableStateFlow(CloudState(api.email))
     internal val owner = api.owner
+    private val settings = MemorySettings(application, owner)
+    private val memoryState = MutableStateFlow(settings.read())
+    internal val memory = memoryState.asStateFlow()
+
+    internal fun configureMemory(enabled: Boolean = memory.value.enabled,
+                                 prompt: Boolean = memory.value.usePrompt,
+                                 excluded: Set<String> = memory.value.excluded) {
+        if (owner.isEmpty() || owner != api.owner || state.value.switching || state.value.busy) return
+        memoryState.value = settings.save(memory.value, enabled, prompt, excluded)
+    }
+
+    private fun loadMemory(): String {
+        memoryState.value = try {
+            settings.load(api)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { settings.read(status = when (e) {
+            is CloudFailure -> e.reason
+            is java.io.IOException -> "Нет связи с API"
+            else -> "Ошибка профиля"
+        }) }
+        return "Профиль: ${memory.value.status}"
+    }
+
+    internal fun refreshMemory() = account { loadMemory() }
 
     init {
         viewModelScope.launch {
             persist { mutableState.value = repository.restore() }
-            if (owner.isNotEmpty() && (application as AmadeusApplication).epoch.value > 0) {
-                account { ChatSync(application, this, repository).sync(pullOnly = true) }
+            if (owner.isNotEmpty()) {
+                if ((application as AmadeusApplication).epoch.value > 0) {
+                    account {
+                        loadMemory()
+                        ChatSync(application, this, repository).sync(pullOnly = true)
+                    }
+                } else refreshMemory()
             }
         }
         viewModelScope.launch {
@@ -130,12 +159,16 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                         val next = repository.open { active.id }
                         mutableState.update { next.copy(darkMode = it.darkMode, storageError = it.storageError || next.storageError) }
                     } finally { mutableState.update { it.copy(switching = false) } }
-                } else (getApplication<Application>() as AmadeusApplication).epoch.update { it + 1 }
+                } else {
+                    memoryState.value = AccountMemory()
+                    (getApplication<Application>() as AmadeusApplication).epoch.update { it + 1 }
+                }
             }
         }
     }
 
     internal fun syncChats() = account {
+        loadMemory()
         ChatSync(getApplication<Application>(), this, repository).sync()
     }
 
@@ -225,7 +258,9 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         var lastDisplay = 0L
         try {
             val token = connections.token(profile)
-            latest = request.run(profile, token, initial, before.turns, before.photo) { partial ->
+            check(owner == api.owner)
+            val context = memory.value.forChat(initial.sessionId)
+            latest = request.run(profile, token, initial, before.turns, before.photo, context) { partial ->
                 latest = partial
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - lastDisplay >= 40) {

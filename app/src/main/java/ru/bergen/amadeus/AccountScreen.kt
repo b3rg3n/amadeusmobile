@@ -55,6 +55,7 @@ internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewMod
                 }, enabled = ready && email.isNotBlank() && password.isNotBlank()) { Text("Войти") }
             } else {
                 Text(cloud.email, style = MaterialTheme.typography.titleMedium)
+                MemoryButton(vm, state)
                 Text("Синхронизация отправляет и загружает текст чатов аккаунта без фото и черновиков. Удаление на телефоне только скрывает облачный чат.")
                 Button(vm::syncChats, enabled = ready) { Text("Синхронизировать чаты") }
                 HorizontalDivider()

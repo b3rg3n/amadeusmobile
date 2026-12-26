@@ -14,20 +14,22 @@ private val client = OkHttpClient.Builder()
     .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
     .readTimeout(120, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build()
 
-private fun requestBody(turn: Turn, history: List<Turn>, photo: Photo?): RequestBody {
+private fun requestBody(turn: Turn, history: List<Turn>, photo: Photo?, memory: AccountMemory): RequestBody {
     val messages = JSONArray()
     fun add(role: String, content: Any) {
         messages.put(JSONObject().put("role", role).put("content", content))
     }
-    add("system", "Ты — мобильный агент Amadeus. Анализируй приложенные изображения по запросу пользователя. Не утверждай, что видишь фото, если оно не передано. У тебя нет доступа к файловой системе и терминалу.")
+    val mobile = "Ты — мобильный агент Amadeus. Анализируй приложенные изображения по запросу пользователя. Не утверждай, что видишь фото, если оно не передано. У тебя нет доступа к файловой системе и терминалу."
+    add("system", listOf(mobile, memory.prompt).filter { it.isNotBlank() }.joinToString("\n\n"))
     for (old in history) {
         if (old.sessionId != turn.sessionId || old.status != RunStatus.done) continue
         add("user", old.prompt)
         add("assistant", old.answer)
     }
-    if (photo == null) add("user", turn.prompt) else {
+    val text = memory.enrich(turn.prompt)
+    if (photo == null) add("user", text) else {
         add("user", JSONArray()
-            .put(JSONObject().put("type", "text").put("text", turn.prompt))
+            .put(JSONObject().put("type", "text").put("text", text))
             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", photo.dataUrl))))
     }
     val json = JSONObject().put("model", turn.modelId).put("messages", messages)
@@ -54,12 +56,12 @@ internal class ChatStream {
     }
 
     suspend fun run(profile: Profile, token: String, turn: Turn, history: List<Turn>, photo: Photo?,
-                    progress: suspend (Turn) -> Unit): Turn {
+                    memory: AccountMemory, progress: suspend (Turn) -> Unit): Turn {
         profile.validate()
         val request = Request.Builder().url("${profile.base}/chat/completions")
             .header("Accept", "text/event-stream")
             .apply { if (token.isNotEmpty()) header("Authorization", "Bearer $token") }
-            .post(requestBody(turn, history, photo)).build()
+            .post(requestBody(turn, history, photo, memory)).build()
         val pending = client.newCall(request)
         call = pending
         coroutineContext.ensureActive()
