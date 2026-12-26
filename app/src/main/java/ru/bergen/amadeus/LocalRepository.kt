@@ -23,12 +23,14 @@ internal class LocalRepository(private val context: Context) {
             }
         }).build()
 
+    val dao get() = database.dao()
+
     suspend fun restore(): AppState {
         val settings = context.settings.data.first()
         val project = Project(LOCAL_PROJECT_ID, context.getString(R.string.local_project))
         val session = database.dao().restore(project, settings[selected], context.getString(R.string.chat))
         if (session.id != settings[selected]) context.settings.edit { it[selected] = session.id }
-        return AppState(session, settings[dark] ?: true)
+        return AppState(session, settings[dark] ?: true, turns = dao.history(session.id))
     }
 
     suspend fun saveDraft(id: String, text: String) {

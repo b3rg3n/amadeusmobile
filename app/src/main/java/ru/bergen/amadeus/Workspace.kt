@@ -100,6 +100,13 @@ abstract class WorkspaceDao {
     @Insert
     abstract suspend fun insert(turn: Turn)
 
+    @Transaction
+    open suspend fun begin(turn: Turn) {
+        insert(turn)
+        save(ProviderPreferences(turn.sessionId, turn.providerId, turn.modelId, "agent", null))
+        check(updateDraft(turn.sessionId, "") == 1)
+    }
+
     @Update
     abstract suspend fun update(turn: Turn)
 }

@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun ChatScreen(session: ChatSession, active: Profile?, editDraft: (String) -> Unit, openSettings: () -> Unit) {
+fun ChatScreen(session: ChatSession, active: Profile?, state: AppState, model: AmadeusViewModel, openSettings: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     ModalNavigationDrawer(
@@ -27,7 +27,7 @@ fun ChatScreen(session: ChatSession, active: Profile?, editDraft: (String) -> Un
             ModalDrawerSheet(drawerState = drawer) {
                 Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.history), style = MaterialTheme.typography.headlineSmall)
-                    if (session.draft.isBlank()) {
+                    if (session.draft.isBlank() && state.turns.isEmpty()) {
                         Text(stringResource(R.string.empty_history), Modifier.padding(vertical = 24.dp))
                     } else {
                         NavigationDrawerItem(
@@ -36,8 +36,8 @@ fun ChatScreen(session: ChatSession, active: Profile?, editDraft: (String) -> Un
                             onClick = { scope.launch { drawer.close() } },
                             label = {
                                 Column {
-                                    Text(stringResource(R.string.draft), color = MaterialTheme.colorScheme.primary)
-                                    Text(session.draft.trimStart(), maxLines = 1,
+                                    Text(stringResource(if (session.draft.isBlank()) R.string.chat else R.string.draft), color = MaterialTheme.colorScheme.primary)
+                                    Text(session.draft.trimStart().ifBlank { state.turns.firstOrNull()?.prompt.orEmpty() }, maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                             }
@@ -68,23 +68,7 @@ fun ChatScreen(session: ChatSession, active: Profile?, editDraft: (String) -> Un
             }
         ) { insets ->
             Column(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.primary)
-                    if (active != null) Text(stringResource(R.string.current_model, active.name, active.model),
-                        Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
-                    Text(stringResource(if (active == null) R.string.offline else R.string.draft_only), Modifier.padding(16.dp),
-                        textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                OutlinedTextField(
-                    value = session.draft, onValueChange = editDraft, modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.message)) },
-                    shape = MaterialTheme.shapes.extraLarge, maxLines = 5
-                )
+                Conversation(state, active, model)
             }
         }
     }

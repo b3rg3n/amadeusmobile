@@ -45,5 +45,17 @@
     <string name="filter_models">Поиск модели</string>
     <string name="use_id">Использовать ID: %1$s</string>
     <string name="pick_model">Нажмите на модель, чтобы выбрать её по умолчанию.</string>
-    <string name="draft_only">Генерация пока недоступна. Можно набрать черновик.</string>
+    <string name="agent">Агент</string>
+    <string name="send">Отправить</string>
+    <string name="stop">Остановить</string>
+    <string name="cancelled">Остановлено</string>
+    <string name="interrupted">Ответ прерван</string>
+    <string name="request_failed">Не удалось получить ответ. Проверьте модель и параметры подключения.</string>
+    <string name="answer_limit">Достигнут лимит длины ответа.</string>
+    <string name="photo">Фото</string>
+    <string name="describe_photo">Проанализируй фотографию и опиши, что на ней видно.</string>
+    <string name="vision_note">Нужна модель с поддержкой фото. Снимок отправится только с этим сообщением.</string>
+    <string name="detach">Убрать</string>
+    <string name="photo_error">Не удалось прочитать фото. Выберите другое изображение.</string>
+    <string name="photo_rejected">Запрос отклонён. Проверьте поддержку фото у выбранной модели и размер снимка.</string>
 </resources>
