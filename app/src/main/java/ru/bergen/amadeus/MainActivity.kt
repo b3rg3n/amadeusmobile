@@ -1,6 +1,7 @@
 package ru.bergen.amadeus
 
 import android.os.Bundle
+import androidx.compose.foundation.layout.*
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -30,10 +31,25 @@ class MainActivity : ComponentActivity() {
             ) else lightColorScheme(primary = Color(0xFF5942A8))
 
             MaterialTheme(colorScheme = colors) {
+                val session = state.session
+                if (session == null) {
+                    Surface(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            if (state.storageError) Text(getString(R.string.storage_error))
+                            else CircularProgressIndicator()
+                        }
+                    }
+                    return@MaterialTheme
+                }
+                if (state.storageError) {
+                    LaunchedEffect(Unit) {
+                        android.widget.Toast.makeText(this@MainActivity, R.string.storage_error, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
                 val nav = rememberNavController()
                 NavHost(nav, startDestination = "chat") {
                     composable("chat") {
-                        ChatScreen(state.draft, model::editDraft) {
+                        ChatScreen(session, model::editDraft) {
                             nav.navigate("settings") { launchSingleTop = true }
                         }
                     }

@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun ChatScreen(draft: String, editDraft: (String) -> Unit, openSettings: () -> Unit) {
+fun ChatScreen(session: ChatSession, editDraft: (String) -> Unit, openSettings: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     ModalNavigationDrawer(
@@ -27,7 +27,22 @@ fun ChatScreen(draft: String, editDraft: (String) -> Unit, openSettings: () -> U
             ModalDrawerSheet(drawerState = drawer) {
                 Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.history), style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(R.string.empty_history), Modifier.padding(vertical = 24.dp))
+                    if (session.draft.isBlank()) {
+                        Text(stringResource(R.string.empty_history), Modifier.padding(vertical = 24.dp))
+                    } else {
+                        NavigationDrawerItem(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            selected = true,
+                            onClick = { scope.launch { drawer.close() } },
+                            label = {
+                                Column {
+                                    Text(stringResource(R.string.draft), color = MaterialTheme.colorScheme.primary)
+                                    Text(session.draft.trimStart(), maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                }
+                            }
+                        )
+                    }
                     HorizontalDivider()
                     TextButton(onClick = { scope.launch { drawer.close() } }) {
                         Text(stringResource(R.string.return_chat))
@@ -43,7 +58,7 @@ fun ChatScreen(draft: String, editDraft: (String) -> Unit, openSettings: () -> U
             modifier = Modifier.imePadding(),
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.chat), maxLines = 1) },
+                    title = { Text(session.title, maxLines = 1) },
                     navigationIcon = {
                         TextButton(onClick = { scope.launch { drawer.open() } }) {
                             Text(stringResource(R.string.history))
@@ -64,7 +79,7 @@ fun ChatScreen(draft: String, editDraft: (String) -> Unit, openSettings: () -> U
                         textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedTextField(
-                    value = draft, onValueChange = editDraft, modifier = Modifier.fillMaxWidth(),
+                    value = session.draft, onValueChange = editDraft, modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(R.string.message)) },
                     shape = MaterialTheme.shapes.extraLarge, maxLines = 5
                 )
