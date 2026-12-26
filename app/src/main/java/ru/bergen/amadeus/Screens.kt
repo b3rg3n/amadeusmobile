@@ -1,0 +1,96 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package ru.bergen.amadeus
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+@Composable
+fun ChatScreen(draft: String, editDraft: (String) -> Unit, openSettings: () -> Unit) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            ModalDrawerSheet(drawerState = drawer) {
+                Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.history), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.empty_history), Modifier.padding(vertical = 24.dp))
+                    HorizontalDivider()
+                    TextButton(onClick = { scope.launch { drawer.close() } }) {
+                        Text(stringResource(R.string.return_chat))
+                    }
+                    TextButton(onClick = { scope.launch { drawer.close(); openSettings() } }) {
+                        Text(stringResource(R.string.settings))
+                    }
+                }
+            }
+        }
+    ) {
+        Scaffold(
+            modifier = Modifier.imePadding(),
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.chat), maxLines = 1) },
+                    navigationIcon = {
+                        TextButton(onClick = { scope.launch { drawer.open() } }) {
+                            Text(stringResource(R.string.history))
+                        }
+                    }
+                )
+            }
+        ) { insets ->
+            Column(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.offline), Modifier.padding(16.dp),
+                        textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedTextField(
+                    value = draft, onValueChange = editDraft, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.message)) },
+                    shape = MaterialTheme.shapes.extraLarge, maxLines = 5
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, back: () -> Unit) {
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(stringResource(R.string.settings)) },
+            navigationIcon = { TextButton(onClick = back) { Text(stringResource(R.string.back)) } }
+        )
+    }) { insets ->
+        Column(Modifier.padding(insets).verticalScroll(rememberScrollState())) {
+            Row(
+                Modifier.fillMaxWidth().toggleable(darkMode, role = Role.Switch, onValueChange = setDarkMode)
+                    .padding(16.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.dark_mode), Modifier.weight(1f))
+                Switch(checked = darkMode, onCheckedChange = null)
+            }
+            Text(stringResource(R.string.session_note), Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}

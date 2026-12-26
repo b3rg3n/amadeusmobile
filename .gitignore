@@ -1,0 +1,16 @@
+docs/*
+*.md
+
+# Android / Gradle
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+build/
+*.jks
+*.keystore
+keystore.properties
+captures/
+.externalNativeBuild/
+.cxx/

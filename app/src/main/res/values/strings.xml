@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Amadeus</string>
+    <string name="chat">Новый диалог</string>
+    <string name="history">История</string>
+    <string name="empty_history">Пока нет диалогов</string>
+    <string name="return_chat">Вернуться в чат</string>
+    <string name="settings">Настройки</string>
+    <string name="dark_mode">Тёмная тема</string>
+    <string name="session_note">Выбор темы действует до закрытия приложения.</string>
+    <string name="back">Назад</string>
+    <string name="message">Написать Amadeus…</string>
+    <string name="offline">Модель ещё не подключена. Можно набрать черновик.</string>
+</resources>
