@@ -47,14 +47,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val nav = rememberNavController()
+                val connections: ConnectionsViewModel = viewModel()
+                val registry by connections.registry.collectAsStateWithLifecycle()
                 NavHost(nav, startDestination = "chat") {
+                    composable("connections") {
+                        ConnectionsScreen(connections) { nav.popBackStack() }
+                    }
                     composable("chat") {
-                        ChatScreen(session, model::editDraft) {
+                        ChatScreen(session, registry.active, model::editDraft) {
                             nav.navigate("settings") { launchSingleTop = true }
                         }
                     }
                     composable("settings") {
-                        SettingsScreen(state.darkMode, model::setDarkMode) { nav.popBackStack() }
+                        SettingsScreen(state.darkMode, model::setDarkMode, {
+                            nav.navigate("connections") { launchSingleTop = true }
+                        }) { nav.popBackStack() }
                     }
                 }
             }

@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun ChatScreen(session: ChatSession, editDraft: (String) -> Unit, openSettings: () -> Unit) {
+fun ChatScreen(session: ChatSession, active: Profile?, editDraft: (String) -> Unit, openSettings: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     ModalNavigationDrawer(
@@ -75,7 +75,9 @@ fun ChatScreen(session: ChatSession, editDraft: (String) -> Unit, openSettings: 
                 ) {
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
                         color = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(R.string.offline), Modifier.padding(16.dp),
+                    if (active != null) Text(stringResource(R.string.current_model, active.name, active.model),
+                        Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
+                    Text(stringResource(if (active == null) R.string.offline else R.string.draft_only), Modifier.padding(16.dp),
                         textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedTextField(
@@ -89,7 +91,7 @@ fun ChatScreen(session: ChatSession, editDraft: (String) -> Unit, openSettings: 
 }
 
 @Composable
-fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, back: () -> Unit) {
+fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, openConnections: () -> Unit, back: () -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.settings)) },
@@ -103,6 +105,9 @@ fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, back: () -
             ) {
                 Text(stringResource(R.string.dark_mode), Modifier.weight(1f))
                 Switch(checked = darkMode, onCheckedChange = null)
+            }
+            OutlinedButton(onClick = openConnections, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(stringResource(R.string.connections))
             }
             Text(stringResource(R.string.session_note), Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodySmall)
