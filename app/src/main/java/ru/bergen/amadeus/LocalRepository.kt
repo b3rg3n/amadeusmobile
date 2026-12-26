@@ -13,10 +13,10 @@ import kotlinx.coroutines.flow.first
 
 private val Context.settings by preferencesDataStore("settings")
 
-internal class LocalRepository(private val context: Context) {
-    private val selected = stringPreferencesKey("session_id")
+internal class LocalRepository(private val context: Context, owner: String) {
+    private val selected = stringPreferencesKey(owner + "session_id")
     private val dark = booleanPreferencesKey("dark_mode")
-    private val database = Room.databaseBuilder(context, Workspace::class.java, "workspace.db")
+    val database = Room.databaseBuilder(context, Workspace::class.java, owner + "workspace.db")
         .addCallback(object : RoomDatabase.Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 // No live stream survives process death. Never replay a paid request.

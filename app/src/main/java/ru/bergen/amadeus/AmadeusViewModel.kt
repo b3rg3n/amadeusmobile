@@ -11,7 +11,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class AmadeusApplication : Application() {
-    internal val repository by lazy { LocalRepository(this) }
+    val epoch = MutableStateFlow(0)
+    internal val api by lazy { CloudApi(this) }
+    private val repos = mutableMapOf<String, LocalRepository>()
+    internal val repository get() = repos.getOrPut(api.owner) { LocalRepository(this, api.owner) }
 }
 
 data class AppState(
@@ -36,8 +39,17 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     val sessions = repository.dao.sessions(LOCAL_PROJECT_ID)
     private val themes = Channel<Boolean>(Channel.CONFLATED)
 
+    internal val api = (application as AmadeusApplication).api
+    internal val cloud = MutableStateFlow(CloudState(api.email))
+    internal val owner = api.owner
+
     init {
-        viewModelScope.launch { persist { mutableState.value = repository.restore() } }
+        viewModelScope.launch {
+            persist { mutableState.value = repository.restore() }
+            if (owner.isNotEmpty() && (application as AmadeusApplication).epoch.value > 0) {
+                account { ChatSync(application, this, repository).sync(pullOnly = true) }
+            }
+        }
         viewModelScope.launch {
             for (write in drafts) persist(write)
         }
@@ -56,7 +68,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val connections = ConnectionStore(application)
+    private val connections = ConnectionStore(application, (application as AmadeusApplication).api.owner)
     private var stream: ChatStream? = null
 
     fun attach(uri: android.net.Uri?) {
@@ -92,6 +104,47 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal fun account(action: suspend CloudApi.(ConnectionStore) -> String) {
+        val before = state.value
+        val active = before.session ?: return
+        if (before.busy || before.loadingPhoto || before.switching || before.photo != null || owner != api.owner) return
+        mutableState.update { it.copy(switching = true) }
+        cloud.update { it.copy(message = "Подключение…") }
+        drafts.trySend {
+            try {
+                val message = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    api.action(connections)
+                }
+                cloud.update { it.copy(email = api.email, message = message) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val message = when (e) {
+                    is CloudFailure -> e.reason
+                    is java.io.IOException -> "Нет связи с API. Повторите позже."
+                    else -> "Не удалось обработать данные. Проверьте подключение и версию API."
+                }
+                cloud.update { it.copy(message = message) }
+            } finally {
+                if (api.owner == owner) {
+                    try {
+                        val next = repository.open { active.id }
+                        mutableState.update { next.copy(darkMode = it.darkMode, storageError = it.storageError || next.storageError) }
+                    } finally { mutableState.update { it.copy(switching = false) } }
+                } else (getApplication<Application>() as AmadeusApplication).epoch.update { it + 1 }
+            }
+        }
+    }
+
+    internal fun syncChats() = account {
+        ChatSync(getApplication<Application>(), this, repository).sync()
+    }
+
+    internal fun listKeys() = account {
+        val rows = keys()
+        cloud.update { it.copy(keys = rows) }
+        "Подключений в облаке: ${rows.size}"
+    }
+
     fun createChat(default: Profile?) = change {
         val chat = ChatSession(title = getApplication<Application>().getString(R.string.chat),
             providerId = default?.id, modelId = default?.model)
@@ -108,7 +161,10 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteChat(id: String) = change { active ->
-        remove(checkNotNull(session(id)))
+        val target = checkNotNull(session(id))
+        if (owner.isNotEmpty()) getApplication<Application>().getSharedPreferences("sync-$owner", 0)
+            .edit().putBoolean("hidden:${target.syncKey ?: id}", true).apply()
+        remove(target)
         active.id
     }
 

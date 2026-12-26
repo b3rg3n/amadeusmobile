@@ -1,0 +1,133 @@
+package ru.bergen.amadeus
+
+import android.content.*
+import android.net.Uri
+import android.widget.TextView
+import android.widget.Toast
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import io.noties.markwon.Markwon
+import io.noties.markwon.ext.tables.TablePlugin
+import io.noties.markwon.linkify.LinkifyPlugin
+import kotlinx.coroutines.launch
+
+@Composable
+private fun CopyText(value: String, label: String = "Копировать") {
+    val context = LocalContext.current
+    TextButton(onClick = {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Amadeus", value))
+        if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
+    }) { Text(label) }
+}
+
+private val fence = Regex("(?m)^ {0,3}```([^`\\n]*)\\n([\\s\\S]*?)(?:^ {0,3}```[ \\t]*$|\\z)")
+
+@Composable
+private fun Answer(text: String, renderer: Markwon) {
+    val color = MaterialTheme.colorScheme.onSurface.toArgb()
+    val link = MaterialTheme.colorScheme.primary.toArgb()
+    @Composable fun prose(value: String) {
+        if (value.isBlank()) return
+        AndroidView(modifier = Modifier.fillMaxWidth(), factory = { context ->
+            TextView(context).apply { setTextIsSelectable(true); textSize = 16f }
+        }, update = { view ->
+            view.setTextColor(color)
+            view.setLinkTextColor(link)
+            if (view.tag != value) {
+                renderer.setMarkdown(view, value.trimEnd())
+                view.tag = value
+            }
+        })
+    }
+    var start = 0
+    for (block in fence.findAll(text)) {
+        prose(text.substring(start, block.range.first))
+        val code = block.groupValues[2].removeSuffix("\n")
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(block.groupValues[1].trim(), Modifier.weight(1f), maxLines = 1)
+                    CopyText(code, "Копировать код")
+                }
+                SelectionContainer {
+                    Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                        fontFamily = FontFamily.Monospace, softWrap = false)
+                }
+            }
+        }
+        start = block.range.last + 1
+    }
+    prose(text.substring(start))
+}
+
+@Composable
+internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching: Boolean) {
+    val context = LocalContext.current
+    val renderer = remember(context) {
+        Markwon.builder(context).usePlugin(TablePlugin.create(context)).usePlugin(LinkifyPlugin.create())
+            .usePlugin(object : io.noties.markwon.AbstractMarkwonPlugin() {
+                override fun configureConfiguration(builder: io.noties.markwon.MarkwonConfiguration.Builder) {
+                    builder.linkResolver { _, url ->
+                        val uri = Uri.parse(url)
+                        if (uri.scheme in listOf("http", "https") && !uri.host.isNullOrBlank()) {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                        }
+                    }
+                }
+            }).build()
+    }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val away by remember { derivedStateOf { list.canScrollBackward } }
+    LaunchedEffect(turns.last().runId) { list.scrollToItem(0) }
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
+            contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(turns.asReversed(), key = { it.runId }) { turn ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(Modifier.align(Alignment.End).padding(start = 32.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
+                        SelectionContainer { Text(turn.prompt.ifEmpty { "Вложение" }, Modifier.padding(12.dp)) }
+                    }
+                    Text(turn.modelId.ifBlank { "Amadeus" }, style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary)
+                    val journal = remember(turn.runId, owner, switching) {
+                        if (owner.isBlank()) null else context.getSharedPreferences("sync-$owner", 0)
+                            .getString("events:${turn.runId}", null)
+                    }
+                    if (journal != null) {
+                        var expanded by remember { mutableStateOf(false) }
+                        TextButton({ expanded = !expanded }) { Text(if (expanded) "Скрыть действия" else "Действия агента ▾") }
+                        if (expanded) Text(journal, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (turn.answer.isNotEmpty()) Answer(turn.answer, renderer)
+                    when (turn.status) {
+                        RunStatus.running -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        RunStatus.done -> Unit
+                        RunStatus.cancelled -> Text("Остановлено")
+                        else -> Text(turn.error ?: "Ответ прерван", color = MaterialTheme.colorScheme.error)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (turn.inputTokens != null || turn.outputTokens != null)
+                            Text("Токены ↑ ${turn.inputTokens ?: "—"} ↓ ${turn.outputTokens ?: "—"}",
+                                Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                        if (turn.answer.isNotEmpty()) CopyText(turn.answer)
+                    }
+                }
+            }
+        }
+        if (away) FilledTonalButton({ scope.launch { list.animateScrollToItem(0) } },
+            Modifier.align(Alignment.BottomCenter)) { Text("↓ К последнему") }
+    }
+}

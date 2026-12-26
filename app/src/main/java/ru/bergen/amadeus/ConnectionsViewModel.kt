@@ -14,7 +14,7 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 
 class ConnectionsViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = ConnectionStore(app)
+    private val store = ConnectionStore(app, (app as AmadeusApplication).api.owner)
     private val current = MutableStateFlow(Registry())
     val registry = current.asStateFlow()
     private val pending = MutableStateFlow(false)
@@ -40,6 +40,12 @@ class ConnectionsViewModel(app: Application) : AndroidViewModel(app) {
                 feedback.value = result?.let { p to it }
             } finally { pending.value = false }
         }
+    }
+
+    internal fun reload() = perform(null) {
+        catalogs.value = emptyMap()
+        current.value = store.load()
+        null
     }
 
     fun save(p: Provider, name: String, base: String, studio: Boolean, token: String) = perform(p) {

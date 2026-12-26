@@ -63,7 +63,7 @@ fun ChatScreen(session: ChatSession, registry: Registry, connections: Connection
 }
 
 @Composable
-fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, openConnections: () -> Unit, back: () -> Unit) {
+fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, openConnections: () -> Unit, account: () -> Unit, back: () -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.settings)) },
@@ -77,6 +77,9 @@ fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, openConnec
             ) {
                 Text(stringResource(R.string.dark_mode), Modifier.weight(1f))
                 Switch(checked = darkMode, onCheckedChange = null)
+            }
+            Button(onClick = account, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Text("Аккаунт и синхронизация")
             }
             OutlinedButton(onClick = openConnections, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(stringResource(R.string.connections))

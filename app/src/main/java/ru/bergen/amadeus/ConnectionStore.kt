@@ -17,14 +17,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 private val Context.connections by preferencesDataStore("connections")
-private val activeKey = stringPreferencesKey("activeId")
-private val Provider.row get() = stringPreferencesKey(slot)
-private val Provider.secret get() = stringPreferencesKey("$slot.key")
-
-private object Vault {
+internal object Vault {
     private const val alias = "amadeus.connections.v1"
     private const val store = "AndroidKeyStore"
-    private fun key(create: Boolean): SecretKey {
+    @Synchronized private fun key(create: Boolean): SecretKey {
         val keys = KeyStore.getInstance(store).apply { load(null) }
         (keys.getKey(alias, null) as? SecretKey)?.let { return it }
         check(create)
@@ -55,7 +51,10 @@ data class Registry(val profiles: Map<Provider, Profile> = emptyMap(), val activ
     val active get() = profiles.values.find { it.id == activeId }
 }
 
-class ConnectionStore(context: Context) {
+class ConnectionStore(context: Context, private val scope: String = "") {
+    private val activeKey = stringPreferencesKey(scope + "activeId")
+    private val Provider.row get() = stringPreferencesKey(scope + slot)
+    private val Provider.secret get() = stringPreferencesKey(scope + "$slot.key")
     private val data = context.applicationContext.connections
 
     suspend fun load(): Registry {

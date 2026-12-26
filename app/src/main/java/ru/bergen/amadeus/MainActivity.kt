@@ -19,52 +19,61 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val model: AmadeusViewModel = viewModel()
-            val state by model.state.collectAsStateWithLifecycle()
-            LaunchedEffect(state.darkMode) {
-                val bars = SystemBarStyle.auto(0, 0) { state.darkMode }
-                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-            }
-            val colors = if (state.darkMode) darkColorScheme(
-                background = Color(0xFF101116), surface = Color(0xFF17181F),
-                primary = Color(0xFFB9ABFF)
-            ) else lightColorScheme(primary = Color(0xFF5942A8))
+            val epoch by (application as AmadeusApplication).epoch.collectAsStateWithLifecycle()
+            key(epoch) { WorkspaceUI(epoch) }
+        }
+    }
 
-            MaterialTheme(colorScheme = colors) {
-                val session = state.session
-                if (session == null) {
-                    Surface(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
-                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            if (state.storageError) Text(getString(R.string.storage_error))
-                            else CircularProgressIndicator()
-                        }
+    @Composable
+    private fun WorkspaceUI(epoch: Int) {
+        val model: AmadeusViewModel = viewModel(key = "chat:$epoch")
+        val state by model.state.collectAsStateWithLifecycle()
+        LaunchedEffect(state.darkMode) {
+            val bars = SystemBarStyle.auto(0, 0) { state.darkMode }
+            enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        }
+        val colors = if (state.darkMode) darkColorScheme(
+            background = Color(0xFF101116), surface = Color(0xFF17181F),
+            primary = Color(0xFFB9ABFF)
+        ) else lightColorScheme(primary = Color(0xFF5942A8))
+
+        MaterialTheme(colorScheme = colors) {
+            val session = state.session
+            if (session == null) {
+                Surface(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+                    Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        if (state.storageError) Text(getString(R.string.storage_error))
+                        else CircularProgressIndicator()
                     }
-                    return@MaterialTheme
                 }
-                if (state.storageError) {
-                    LaunchedEffect(Unit) {
-                        android.widget.Toast.makeText(this@MainActivity, R.string.storage_error, android.widget.Toast.LENGTH_LONG).show()
+                return@MaterialTheme
+            }
+            if (state.storageError) {
+                LaunchedEffect(Unit) {
+                    android.widget.Toast.makeText(this@MainActivity, R.string.storage_error, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            val nav = rememberNavController()
+            val connections: ConnectionsViewModel = viewModel(key = "connections:$epoch")
+            val registry by connections.registry.collectAsStateWithLifecycle()
+            NavHost(nav, startDestination = "chat") {
+                composable("connections") {
+                    ConnectionsScreen(connections) { nav.popBackStack() }
+                }
+                composable("chat") {
+                    ChatScreen(session, registry, connections, {
+                        nav.navigate("connections") { launchSingleTop = true }
+                    }, state, model) {
+                        nav.navigate("settings") { launchSingleTop = true }
                     }
                 }
-                val nav = rememberNavController()
-                val connections: ConnectionsViewModel = viewModel()
-                val registry by connections.registry.collectAsStateWithLifecycle()
-                NavHost(nav, startDestination = "chat") {
-                    composable("connections") {
-                        ConnectionsScreen(connections) { nav.popBackStack() }
-                    }
-                    composable("chat") {
-                        ChatScreen(session, registry, connections, {
-                            nav.navigate("connections") { launchSingleTop = true }
-                        }, state, model) {
-                            nav.navigate("settings") { launchSingleTop = true }
-                        }
-                    }
-                    composable("settings") {
-                        SettingsScreen(state.darkMode, model::setDarkMode, {
-                            nav.navigate("connections") { launchSingleTop = true }
-                        }) { nav.popBackStack() }
-                    }
+                composable("account") {
+                    AccountScreen(model, connections) { nav.popBackStack() }
+                }
+                composable("settings") {
+                    SettingsScreen(state.darkMode, model::setDarkMode, {
+                        nav.navigate("connections") { launchSingleTop = true }
+                    }, { nav.navigate("account") }) { nav.popBackStack() }
                 }
             }
         }
