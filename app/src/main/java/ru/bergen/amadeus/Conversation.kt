@@ -69,14 +69,6 @@ private fun PhotoButton(model: AmadeusViewModel, state: AppState) {
 internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: AmadeusViewModel) {
     val document = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let { model.attach(it) } }
     val draft = state.session?.draft.orEmpty()
-    MemoryButton(model, state, compact = true)
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        ToolsButton(model, state)
-        Dictation(model, state)
-        if (active != null && active.provider in supported) Money(model, active, state)
-        Text("${stringResource(R.string.agent)} · В контексте: ${state.turns.count { it.status == RunStatus.done }}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-    }
     if (state.switching && model.owner.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.turns.isEmpty()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

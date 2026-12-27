@@ -103,7 +103,6 @@ internal class Agent(context: Context, owner: String, private val api: CloudApi)
 internal fun ToolsButton(vm: AmadeusViewModel, state: AppState) {
     var show by remember { mutableStateOf(false) }
     val enabled by vm.tools.collectAsState()
-    val permission by vm.agent.permission.collectAsState()
     TextButton({ if (enabled) vm.tools.value = false else show = true }, enabled = !state.busy && !state.switching) {
         Text(if (enabled) "Инструменты ✓" else "Инструменты")
     }
@@ -111,6 +110,11 @@ internal fun ToolsButton(vm: AmadeusViewModel, state: AppState) {
         Text("Разрешить на одно сообщение время устройства и сведения о вложениях? Веб и поиск через аккаунт — с отдельным подтверждением. До 4 платных запросов к модели, без потока. Нужна поддержка tools.")
     }, confirmButton = { TextButton({ vm.tools.value = true; show = false }) { Text("Разрешить") } },
         dismissButton = { TextButton({ show = false }) { Text("Отмена") } })
+}
+
+@Composable
+internal fun ToolPermission(vm: AmadeusViewModel) {
+    val permission by vm.agent.permission.collectAsState()
     permission?.let { p ->
         AlertDialog({ p.answer.complete(false) }, text = { androidx.compose.foundation.lazy.LazyColumn { item { Text(p.description) } } },
             confirmButton = { TextButton({ p.answer.complete(true) }) { Text("Разрешить") } },

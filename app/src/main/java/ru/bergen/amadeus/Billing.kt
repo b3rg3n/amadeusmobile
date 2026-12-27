@@ -111,7 +111,7 @@ internal fun Money(vm: AmadeusViewModel, p: Profile, state: AppState) {
         text = runCatching { vm.receipts.report(this, p, store.token(p), sync, state.turns) }.getOrDefault("Ошибка загрузки или обмена расходами")
         "Запрос расходов завершён"
     }
-    TextButton({ open = true; refresh(false) }, enabled = ready) { Text("₽") }
+    TextButton({ open = true; refresh(false) }, enabled = ready) { Text("Расходы · ₽") }
     if (open) AlertDialog({ open = false }, title = { Text(p.name) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(if (state.switching) "Загрузка…" else text)

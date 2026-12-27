@@ -13,75 +13,94 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalFocusManager
+
+private const val HISTORY = 0
+private const val CHAT = 1
+private const val SETTINGS = 2
 
 @Composable
-fun ChatScreen(session: ChatSession, registry: Registry, connections: ConnectionsViewModel, configure: () -> Unit, state: AppState, model: AmadeusViewModel, openSettings: () -> Unit) {
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+internal fun WorkspacePages(session: ChatSession, registry: Registry, connections: ConnectionsViewModel,
+    state: AppState, model: AmadeusViewModel, configure: () -> Unit, account: () -> Unit) {
+    val pager = rememberPagerState(initialPage = CHAT) { 3 }
     val scope = rememberCoroutineScope()
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = {
-            ModalDrawerSheet(drawerState = drawer) {
-                Column(Modifier.fillMaxSize().padding(16.dp)) {
+    val focus = LocalFocusManager.current
+    fun go(page: Int) {
+        scope.launch { pager.animateScrollToPage(page, animationSpec = tween(320)) }
+    }
+    LaunchedEffect(pager.isScrollInProgress) {
+        if (pager.isScrollInProgress) focus.clearFocus()
+    }
+    BackHandler(pager.currentPage != CHAT) { go(CHAT) }
+    ToolPermission(model)
+    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+        when (page) {
+            HISTORY -> Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
                     Text(stringResource(R.string.history), style = MaterialTheme.typography.headlineSmall)
-                    ChatHistory(state, model, registry.active) { scope.launch { drawer.close() } }
-                    HorizontalDivider()
-                    TextButton(onClick = { scope.launch { drawer.close() } }) {
-                        Text(stringResource(R.string.return_chat))
-                    }
-                    TextButton(onClick = { scope.launch { drawer.close(); openSettings() } }) {
-                        Text(stringResource(R.string.settings))
+                    ChatHistory(state, model, registry.active) { go(CHAT) }
+                }
+            }
+            CHAT -> ChatScreen(session, registry, connections, configure, state, model,
+                openHistory = { go(HISTORY) }, openSettings = { go(SETTINGS) })
+            SETTINGS -> SettingsScreen(state, model, registry.forChat(session), configure, account)
+        }
+    }
+}
+
+@Composable
+fun ChatScreen(session: ChatSession, registry: Registry, connections: ConnectionsViewModel, configure: () -> Unit, state: AppState, model: AmadeusViewModel, openHistory: () -> Unit, openSettings: () -> Unit) {
+    Scaffold(
+        modifier = Modifier.imePadding().chatBackdrop(),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        topBar = {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                HeaderIcon(stringResource(R.string.history), true, openHistory)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(session.title, maxLines = 1, style = MaterialTheme.typography.titleMedium,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    androidx.compose.runtime.key(session.id) {
+                        ChatModel(state, registry, connections, model, model::choose, configure)
                     }
                 }
+                HeaderIcon(stringResource(R.string.settings), false, openSettings)
             }
         }
-    ) {
-        Scaffold(
-            modifier = Modifier.imePadding().chatBackdrop(),
-            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            topBar = {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    HeaderIcon(stringResource(R.string.history), true) { scope.launch { drawer.open() } }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(session.title, maxLines = 1, style = MaterialTheme.typography.titleMedium,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        androidx.compose.runtime.key(session.id) {
-                            ChatModel(state, registry, connections, model, model::choose, configure)
-                        }
-                    }
-                    HeaderIcon(stringResource(R.string.settings), false, openSettings)
-                }
-            }
-        ) { insets ->
-            Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                androidx.compose.runtime.key(session.id) {
-                    Conversation(state, registry.forChat(session), model)
-                }
+    ) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 12.dp, vertical = 4.dp)) {
+            androidx.compose.runtime.key(session.id) {
+                Conversation(state, registry.forChat(session), model)
             }
         }
     }
 }
 
 @Composable
-fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, openConnections: () -> Unit, account: () -> Unit, back: () -> Unit) {
+fun SettingsScreen(state: AppState, model: AmadeusViewModel, active: Profile?, openConnections: () -> Unit, account: () -> Unit) {
+    val darkMode = state.darkMode
     Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(stringResource(R.string.settings)) },
-            navigationIcon = { TextButton(onClick = back) { Text(stringResource(R.string.back)) } }
-        )
+        TopAppBar(title = { Text(stringResource(R.string.settings)) })
     }) { insets ->
         Column(Modifier.padding(insets).imePadding().verticalScroll(rememberScrollState())) {
             Row(
-                Modifier.fillMaxWidth().toggleable(darkMode, role = Role.Switch, onValueChange = setDarkMode)
+                Modifier.fillMaxWidth().toggleable(darkMode, role = Role.Switch, onValueChange = model::setDarkMode)
                     .padding(16.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.dark_mode), Modifier.weight(1f))
                 Switch(checked = darkMode, onCheckedChange = null)
+            }
+            Row(Modifier.padding(horizontal = 12.dp)) {
+                ToolsButton(model, state)
+                if (active != null && active.provider in supported) Money(model, active, state)
             }
             AppearanceSettings()
             Button(onClick = account, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {

@@ -58,19 +58,12 @@ class MainActivity : ComponentActivity() {
                     ConnectionsScreen(connections) { nav.popBackStack() }
                 }
                 composable("chat") {
-                    ChatScreen(session, registry, connections, {
-                        nav.navigate("connections") { launchSingleTop = true }
-                    }, state, model) {
-                        nav.navigate("settings") { launchSingleTop = true }
-                    }
+                    WorkspacePages(session, registry, connections, state, model,
+                        configure = { nav.navigate("connections") { launchSingleTop = true } },
+                        account = { nav.navigate("account") })
                 }
                 composable("account") {
                     AccountScreen(model, connections) { nav.popBackStack() }
-                }
-                composable("settings") {
-                    SettingsScreen(state.darkMode, model::setDarkMode, {
-                        nav.navigate("connections") { launchSingleTop = true }
-                    }, { nav.navigate("account") }) { nav.popBackStack() }
                 }
             }
         }
