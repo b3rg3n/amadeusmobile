@@ -33,7 +33,7 @@ internal class CloudApi(context: Context) {
             if (!response.isSuccessful) throw CloudFailure(when (response.code) {
                 401 -> if (path == "/auth/login") "Проверьте почту и пароль" else "Войдите заново"
                 403 -> "Проверьте пароль и права доступа"
-                409 -> "Конфликт версий. Обновите чаты"
+                409 -> if (path.endsWith("/preferences")) "Настройки изменились на другом устройстве" else "Конфликт версий. Обновите чаты"
                 429 -> "Лимит запросов. Повторите позже"
                 else -> "Ошибка API: ${response.code}"
             })

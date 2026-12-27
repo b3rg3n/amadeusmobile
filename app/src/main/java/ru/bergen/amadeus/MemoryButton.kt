@@ -52,7 +52,7 @@ internal fun MemoryButton(vm: AmadeusViewModel, state: AppState, compact: Boolea
                 Toggle("Все факты", memory.enabled, ready) { vm.configureMemory(enabled = it) }
                 Toggle("Системный промпт", memory.usePrompt, ready) { vm.configureMemory(prompt = it) }
                 Toggle("Предлагать запомнить", smart, ready && (memory.enabled || smart)) { vm.setSmartMemory(it) }
-                Text("При включённых фактах после ответа та же модель получит отдельный, возможно платный запрос: текст вашего сообщения (до 4096 символов) и названия фактов, без фото. Пока есть предложение в чате, новых запросов для памяти не будет. Сохранение только с подтверждением.", style = MaterialTheme.typography.bodySmall)
+                Text("При включённых фактах после ответа фоновая модель провайдера из аккаунта (если не задана — модель чата; при ошибке загрузки настроек анализ пропускается) получит отдельный, возможно платный запрос: текст вашего сообщения (до 4096 символов) и названия фактов, без фото. Пока есть предложение в чате, новых запросов для памяти не будет. Сохранение только с подтверждением.", style = MaterialTheme.typography.bodySmall)
                 Toggle("Отключить профиль в этом чате", id in memory.excluded, ready) {
                     vm.configureMemory(excluded = if (it) memory.excluded + id else memory.excluded - id)
                 }

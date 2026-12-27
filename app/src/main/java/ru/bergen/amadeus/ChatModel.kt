@@ -21,7 +21,7 @@ internal fun Registry.forChat(session: ChatSession): Profile? {
 
 @Composable
 internal fun ChatModel(state: AppState, registry: Registry, vm: ConnectionsViewModel,
-                       choose: (Profile) -> Unit, configure: () -> Unit) {
+                       account: AmadeusViewModel, choose: (Profile) -> Unit, configure: () -> Unit) {
     var show by remember { mutableStateOf(false) }
     val session = requireNotNull(state.session)
     val active = registry.forChat(session)
@@ -40,7 +40,7 @@ internal fun ChatModel(state: AppState, registry: Registry, vm: ConnectionsViewM
     var selected by remember { mutableStateOf<Profile?>(null) }
     var filter by remember { mutableStateOf("") }
     val row = selected
-    fun pick(profile: Profile) { choose(profile); show = false }
+    fun pick(profile: Profile) { if (!state.switching) { choose(profile); show = false } }
     AlertDialog(onDismissRequest = { show = false }, title = { Text(row?.name ?: stringResource(R.string.chat_model)) },
         text = {
             if (row == null) LazyColumn {
@@ -59,14 +59,59 @@ internal fun ChatModel(state: AppState, registry: Registry, vm: ConnectionsViewM
                 notice?.takeIf { it.first == row.provider }?.let { Text(stringResource(it.second), style = MaterialTheme.typography.bodySmall) }
                 OutlinedTextField(filter, { if (it.length <= 1024) filter = it }, singleLine = true,
                     placeholder = { Text(stringResource(if (row.manual) R.string.search_manual else R.string.filter_models)) })
+                val directory by account.modelDirectory.collectAsStateWithLifecycle()
+                val service = remember(row) { row.modelService() }
+                val prefs = directory.find(service)
+                val favorites = prefs?.favorites.orEmpty()
+                val editable = !state.switching && state.photo == null && !state.loadingPhoto
+                var onlyStars by remember(row) { mutableStateOf(false) }
+                var backgroundMode by remember(row) { mutableStateOf(false) }
+                val settingBackground = backgroundMode && prefs != null
+                if (state.switching) LinearProgressIndicator()
+                if (directory.notice.isNotEmpty() && service.isNotEmpty()) Text(directory.notice, color = MaterialTheme.colorScheme.error)
+                if (prefs != null) Row {
+                    FilterChip(onlyStars, { onlyStars = !onlyStars }, { Text("★ ${favorites.size}") })
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(settingBackground, { backgroundMode = !backgroundMode }, { Text("Фоновая") })
+                }
                 LazyColumn(Modifier.weight(1f, fill = false)) {
-                    val ids = (listOf(row.model) + catalogs[row.provider].orEmpty()).distinct()
-                    val matches = ids.filter { it.contains(filter.trim(), ignoreCase = true) }
-                    if (row.manual && filter.isNotBlank() && filter.trim() !in matches) item {
-                        TextButton(onClick = { pick(row.copy(model = filter.trim())) }) { Text(filter.trim()) }
+                    if (service.isNotEmpty() && account.owner.isNotEmpty()) item {
+                        Column {
+
+                            if (prefs == null) {
+                                Text(if (directory.rows.any { it.service == service }) "Несколько подключений в облаке. Избранное недоступно."
+                                    else "Для избранного нужно подключение этого провайдера в аккаунте.")
+                            } else {
+                                Text("Память: ${prefs.background ?: "модель чата"}", style = MaterialTheme.typography.bodySmall)
+                                Text(if (settingBackground) "Выберите фоновую модель для аккаунта. Анализ памяти может быть платным."
+                                    else "★ сохраняет избранное в аккаунте", style = MaterialTheme.typography.bodySmall)
+                                if (settingBackground && prefs.background != null) TextButton({
+                                    account.saveModels(prefs, favorites, null)
+                                    backgroundMode = false
+                                }, enabled = editable) { Text("Использовать модель чата") }
+                            }
+                            if (state.photo != null) Text("Сначала отправьте или уберите фото")
+                            TextButton(account::refreshModels, enabled = editable) { Text("Обновить из аккаунта") }
+                        }
                     }
-                    items(matches) { id ->
-                        Text(id, Modifier.fillMaxWidth().clickable { pick(row.copy(model = id)) }.padding(vertical = 14.dp))
+                    val ids = if (onlyStars && prefs != null) favorites else
+                        (favorites + listOfNotNull(row.model, prefs?.background) + catalogs[row.provider].orEmpty() +
+                            listOfNotNull(filter.trim().takeIf { row.manual && it.isNotEmpty() })).distinct()
+                    val matches = ids.filter { it.contains(filter.trim(), ignoreCase = true) }
+                    if (matches.isEmpty()) item { Text("Нет моделей по этому фильтру") }
+                    items(matches, key = { it }) { id ->
+                        val starred = id in favorites
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            if (prefs != null) IconButton(onClick = {
+                                account.saveModels(prefs, if (starred) favorites - id else favorites + id, prefs.background)
+                            }, enabled = editable) { Text(if (starred) "★" else "☆", style = MaterialTheme.typography.titleLarge) }
+                            Text(id, Modifier.weight(1f).clickable(enabled = !state.switching && (!settingBackground || editable)) {
+                                if (settingBackground) {
+                                    account.saveModels(prefs, favorites, id)
+                                    backgroundMode = false
+                                } else pick(row.copy(model = id))
+                            }.padding(vertical = 14.dp))
+                        }
                     }
                 }
             }

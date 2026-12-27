@@ -54,7 +54,7 @@ fun ChatScreen(session: ChatSession, registry: Registry, connections: Connection
         ) { insets ->
             Column(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
                 androidx.compose.runtime.key(session.id) {
-                    ChatModel(state, registry, connections, model::choose, configure)
+                    ChatModel(state, registry, connections, model, model::choose, configure)
                     Conversation(state, registry.forChat(session), model)
                 }
             }

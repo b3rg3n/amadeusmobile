@@ -44,6 +44,12 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     internal val api = (application as AmadeusApplication).api
     internal val cloud = MutableStateFlow(CloudState(api.email))
     internal val owner = api.owner
+    private val preferences = ModelPreferences(api)
+    internal val modelDirectory = preferences.state
+    internal fun refreshModels() = account { preferences.refresh() }
+    internal fun saveModels(row: ModelPrefs, favorites: List<String>, background: String?) = account {
+        preferences.save(row, favorites, background)
+    }
     private val settings = MemorySettings(application, owner)
     private val memoryState = MutableStateFlow(settings.read())
     internal val memory = memoryState.asStateFlow()
@@ -132,6 +138,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                 val login = (application as AmadeusApplication).epoch.value > 0
                 account(automatic.value) {
                     val profile = loadMemory()
+                    preferences.refresh()
                     if (login || automatic.value) {
                         ChatSync(application, this, repository).sync(pullOnly = !automatic.value)
                     } else profile
@@ -145,7 +152,9 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                 requests.tryReceive() // Coalesce triggers accumulated during generation or navigation.
                 if (!automatic.value || owner != api.owner) continue
                 retry?.cancel()
-                account(true) { ChatSync(getApplication<Application>(), this, repository).sync() }
+                account(true) {
+                    ChatSync(getApplication<Application>(), this, repository).sync().also { preferences.refresh() }
+                }
             }
         }
         viewModelScope.launch {
@@ -251,6 +260,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     }
 
     internal fun syncChats() = account {
+        preferences.refresh()
         loadMemory()
         ChatSync(getApplication<Application>(), this, repository).sync()
     }
@@ -411,7 +421,15 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
             if (latest.status == RunStatus.done && smart.value && snapshot.enabled &&
                 snapshot.status == "Загружено" && id !in snapshot.excluded && id !in proposals.value &&
                 message.isNotBlank() && message.length <= 4096) {
-                analysis = try { FactAnalysis(profile, token, message, snapshot.facts) }
+                analysis = try {
+                    val directory = modelDirectory.value
+                    val service = profile.modelService()
+                    if (service.isNotEmpty() && (!directory.loaded || directory.rows.count { it.service == service } > 1)) null
+                    else {
+                        val bg = directory.find(service)?.background
+                        FactAnalysis(if (bg == null) profile else profile.copy(model = bg), token, message, snapshot.facts)
+                    }
+                }
                 catch (_: Exception) { null } // Optional analysis must not invalidate a completed turn.
             }
         } catch (e: CancellationException) {
