@@ -47,18 +47,54 @@ internal class MemorySettings(context: Context, private val owner: String) {
         return read(current.facts, current.prompt, current.status)
     }
 
-    fun load(api: CloudApi): AccountMemory {
+    private fun profile(api: CloudApi): JSONObject {
         check(owner.isNotEmpty() && api.owner == owner)
-        val profile = JSONObject(api.call("/profile"))
-        check(profile.uuid("id") == owner)
-        val rows = if (profile.isNull("facts")) JSONObject() else profile.getJSONObject("facts")
-        val facts = buildMap<String, String> {
-            for (key in rows.keys()) {
-                val value = rows.get(key) as String
-                if (key.isNotBlank() && value.isNotBlank()) put(key, value)
-            }
-        }
-        val prompt = if (profile.isNull("systemPrompt")) "" else profile.getString("systemPrompt").trim()
+        val data = JSONObject(api.call("/profile"))
+        check(data.uuid("id") == owner && data.has("facts"))
+        return data
+    }
+
+    private fun decode(data: JSONObject): AccountMemory {
+        val rows = if (data.isNull("facts")) JSONObject() else data.getJSONObject("facts")
+        val facts = rows.keys().asSequence().associateWith { rows.get(it) as String }
+        val prompt = if (data.isNull("systemPrompt")) "" else data.getString("systemPrompt").trim()
         return read(facts, prompt, "Загружено")
     }
+
+    fun load(api: CloudApi) = decode(profile(api))
+
+    fun applyEdit(api: CloudApi, edit: FactEdit, key: String, value: String): AccountMemory {
+        // PUT replaces the whole profile. Merge into a fresh snapshot, not the UI copy.
+        val data = profile(api)
+        val current = decode(data)
+        val facts = current.facts.toMutableMap()
+        val old = edit.original
+        if ((edit.clear && facts != edit.snapshot) ||
+            (old != null && (old !in facts || facts[old] != edit.snapshot[old]))) {
+            throw CloudFailure("Память изменилась на другом устройстве. Закройте окно и обновите данные из аккаунта.")
+        }
+        if (edit.clear) facts.clear() else {
+            if (old != null) facts.remove(old)
+            if (!edit.delete) {
+                require(key.isNotBlank() && key.length <= 256 && value.isNotBlank() && value.length <= 8192)
+                if (key in facts) throw CloudFailure("Такое название уже занято. Выберите другое.")
+                if (facts.size >= 500) throw CloudFailure("В аккаунте уже 500 фактов.")
+                facts[key] = value
+            }
+        }
+        val body = JSONObject().put("facts", JSONObject(facts))
+        for (field in listOf("name", "avatar", "systemPrompt")) {
+            check(data.has(field))
+            body.put(field, if (data.isNull(field)) "" else data.get(field) as String)
+        }
+        if (body.toString().toByteArray().size > 1048576) throw CloudFailure("Профиль превышает лимит API в 1 МБ.")
+        api.call("/profile", "PUT", body)
+        return read(facts, current.prompt, "Загружено")
+    }
+}
+
+internal class FactEdit(val snapshot: Map<String, String>, val original: String? = null,
+                        val delete: Boolean = false, val clear: Boolean = false) {
+    val error = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val saved = kotlinx.coroutines.flow.MutableStateFlow(false)
 }

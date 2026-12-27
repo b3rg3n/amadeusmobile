@@ -69,6 +69,23 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun refreshMemory() = account { loadMemory() }
 
+    internal fun saveFact(edit: FactEdit, key: String, value: String) = account {
+        edit.error.value = null
+        try {
+            memoryState.value = settings.applyEdit(this, edit, key, value)
+            edit.saved.value = true
+            "Общая память обновлена"
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            edit.error.value = when (e) {
+                is CloudFailure -> e.reason
+                is java.io.IOException -> "Нет подтверждения от API. Обновите память перед повтором."
+                else -> "Не удалось сохранить факт. Проверьте данные профиля."
+            }
+            throw e
+        }
+    }
+
     private val syncSettings = application.getSharedPreferences("sync-$owner", 0)
     private val automatic = MutableStateFlow(owner.isNotEmpty() && syncSettings.getBoolean("automatic", false))
     internal val autoSync = automatic.asStateFlow()

@@ -42,16 +42,83 @@ internal fun MemoryButton(vm: AmadeusViewModel, state: AppState, compact: Boolea
                 if (preview) {
                     Text("Системный промпт", style = MaterialTheme.typography.titleSmall)
                     Text(memory.prompt.ifBlank { "Не задан" })
+                    val editable = ready && !state.loadingPhoto && state.photo == null && memory.status == "Загружено"
+                    var editing by remember { mutableStateOf<FactEdit?>(null) }
+                    editing?.let { edit ->
+                        FactDialog(edit, editable, vm) { editing = null }
+                    }
+                    Text("Изменения фактов сохраняются в аккаунте для всех устройств.")
+                    OutlinedButton({ editing = FactEdit(memory.facts) }, enabled = editable && memory.facts.size < 500) {
+                        Text(if (memory.facts.size >= 500) "Лимит: 500 фактов" else "Добавить факт")
+                    }
+                    if (memory.facts.isNotEmpty()) {
+                        TextButton({ editing = FactEdit(memory.facts, clear = true) }, enabled = editable) {
+                            Text("Удалить все факты", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                     var query by remember { mutableStateOf("") }
                     OutlinedTextField(query, { query = it }, label = { Text("Найти факт") }, singleLine = true)
                     for ((key, value) in memory.facts) {
                         if (!key.contains(query, true) && !value.contains(query, true)) continue
                         Text(key, style = MaterialTheme.typography.titleSmall)
                         Text(value)
+                        Row {
+                            TextButton({ editing = FactEdit(memory.facts, key) }, enabled = editable) { Text("Изменить") }
+                            TextButton({ editing = FactEdit(memory.facts, key, delete = true) }, enabled = editable) {
+                                Text("Удалить")
+                            }
+                        }
                     }
                 }
             }
         })
+}
+
+@Composable
+private fun FactDialog(edit: FactEdit, ready: Boolean, vm: AmadeusViewModel, close: () -> Unit) {
+    val old = edit.original
+    var name by remember(edit) { mutableStateOf(old.orEmpty()) }
+    var value by remember(edit) { mutableStateOf(edit.snapshot[old].orEmpty()) }
+    val saved by edit.saved.collectAsStateWithLifecycle()
+    val error by edit.error.collectAsStateWithLifecycle()
+    LaunchedEffect(saved) { if (saved) close() }
+    val removing = edit.clear || edit.delete
+    val key = if (name == old) name else name.trim()
+    val duplicate = key != old && key in edit.snapshot
+    val valid = removing || (!duplicate && key.isNotBlank() && key.length <= 256 &&
+        value.isNotBlank() && value.length <= 8192)
+    AlertDialog(
+        onDismissRequest = { if (ready) close() },
+        title = { Text(when {
+            edit.clear -> "Очистить общую память?"
+            edit.delete -> "Удалить факт?"
+            old == null -> "Новый факт"
+            else -> "Изменить факт"
+        }) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    edit.clear -> Text("Из аккаунта будут удалены все факты (${edit.snapshot.size}), включая скрытые поиском. Отменить это нельзя. Промпт и чаты останутся.")
+                    edit.delete -> Text("Факт «$old» будет удалён из аккаунта на всех устройствах.\n\n$value")
+                    else -> {
+                        OutlinedTextField(name, { name = it }, enabled = ready, singleLine = true,
+                            label = { Text("Название") }, isError = duplicate || key.length > 256,
+                            supportingText = { Text(if (duplicate) "Название уже занято" else "${key.length}/256") })
+                        OutlinedTextField(value, { value = it }, enabled = ready, minLines = 3, maxLines = 8,
+                            label = { Text("Факт") }, isError = value.length > 8192,
+                            supportingText = { Text("${value.length}/8192") })
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton({ vm.saveFact(edit, key, value) }, enabled = ready && valid && !saved) {
+                Text(if (removing) "Удалить" else "Сохранить")
+            }
+        },
+        dismissButton = { TextButton(close, enabled = ready) { Text("Отмена") } }
+    )
 }
 
 @Composable
