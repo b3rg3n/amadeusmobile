@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -121,13 +122,15 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
     val avatar by vm.avatar.collectAsState()
     val profileName by vm.profileName.collectAsState()
     val name = profileName.ifBlank { "Вы" }
-    val list = rememberLazyListState()
+    // Start directly at the end, without composing the oldest turns first.
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = turns.size)
     val scope = rememberCoroutineScope()
     // Anchor the viewport at the top, even when one answer spans many screens.
     val away by remember { derivedStateOf { list.canScrollForward } }
     var follow by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    val markerHeight = with(androidx.compose.ui.platform.LocalDensity.current) { 1.dp.roundToPx() }
     val endMarker = turns.size
-    LaunchedEffect(turns.last().runId) {
+    LaunchedEffect(turns.last().runId, endMarker) {
         if (turns.last().status == RunStatus.running && turns.last().answer.isEmpty()) follow = true
         snapshotFlow {
             val info = list.layoutInfo
@@ -138,7 +141,16 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
             when {
                 scrolling -> follow = !more
                 !more -> follow = true
-                follow -> list.scrollToItem(endMarker)
+                follow -> {
+                    // Keep visible rows in place during small IME / streaming deltas.
+                    val info = list.layoutInfo
+                    val tail = info.visibleItemsInfo.lastOrNull()
+                    if (tail != null && tail.index >= endMarker - 1) {
+                        val marker = if (tail.index == endMarker) 0 else
+                            info.mainAxisItemSpacing + markerHeight
+                        list.scrollBy((tail.offset + tail.size + marker - info.viewportEndOffset).coerceAtLeast(1).toFloat())
+                    } else list.scrollToItem(endMarker)
+                }
             }
         }
     }
