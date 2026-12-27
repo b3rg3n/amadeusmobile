@@ -70,7 +70,7 @@ fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, openConnec
             navigationIcon = { TextButton(onClick = back) { Text(stringResource(R.string.back)) } }
         )
     }) { insets ->
-        Column(Modifier.padding(insets).verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(insets).imePadding().verticalScroll(rememberScrollState())) {
             Row(
                 Modifier.fillMaxWidth().toggleable(darkMode, role = Role.Switch, onValueChange = setDarkMode)
                     .padding(16.dp), verticalAlignment = Alignment.CenterVertically
@@ -78,6 +78,7 @@ fun SettingsScreen(darkMode: Boolean, setDarkMode: (Boolean) -> Unit, openConnec
                 Text(stringResource(R.string.dark_mode), Modifier.weight(1f))
                 Switch(checked = darkMode, onCheckedChange = null)
             }
+            AppearanceSettings()
             Button(onClick = account, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text("Аккаунт и синхронизация")
             }

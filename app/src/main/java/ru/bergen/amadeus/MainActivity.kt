@@ -8,7 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -35,12 +34,7 @@ class MainActivity : ComponentActivity() {
             val bars = SystemBarStyle.auto(0, 0) { state.darkMode }
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
-        val colors = if (state.darkMode) darkColorScheme(
-            background = Color(0xFF101116), surface = Color(0xFF17181F),
-            primary = Color(0xFFB9ABFF)
-        ) else lightColorScheme(primary = Color(0xFF5942A8))
-
-        MaterialTheme(colorScheme = colors) {
+        AmadeusTheme(state.darkMode) {
             val session = state.session
             if (session == null) {
                 Surface(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
@@ -49,7 +43,7 @@ class MainActivity : ComponentActivity() {
                         else CircularProgressIndicator()
                     }
                 }
-                return@MaterialTheme
+                return@AmadeusTheme
             }
             if (state.storageError) {
                 LaunchedEffect(Unit) {
