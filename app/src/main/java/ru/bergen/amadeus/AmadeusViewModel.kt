@@ -373,6 +373,39 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
 
     internal val receipts by lazy { Receipts(getApplication<Application>(), owner) }
 
+    internal fun branch(source: Turn, text: String, include: Boolean, repeat: Profile?) {
+        val before = state.value
+        val active = before.session ?: return
+        if (before.switching || before.busy || before.loadingPhoto || before.photo != null || owner != api.owner) return
+        val index = before.turns.indexOf(source)
+        if (index < 0 || source.sessionId != active.id) return
+        val fork = ChatSession(title = ("Ветка · " + active.title).take(119).trimEnd { it.isHighSurrogate() },
+            titleSource = "preview", draft = text, providerId = active.providerId, modelId = active.modelId)
+        if (active.id in memory.value.excluded) configureMemory(excluded = memory.value.excluded + fork.id)
+        tools.value = false
+        mutableState.update { it.copy(switching = true) }
+        drafts.trySend {
+            try {
+                val pack = if (!include) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val items = files.list(source.runId)
+                    require(items.size in 1..6 && items.sumOf { it.getLong("size") } <= FILE_LIMIT)
+                    Photo(items.map { Part(it.getString("name"), it.getString("contentType"), files.load(it, api)) })
+                }
+                val next = repository.open {
+                    insert(fork)
+                    before.choices.forEach { save(it.copy(sessionId = fork.id)) }
+                    before.turns.take(index).forEach { old ->
+                        insert(old.copy(runId = java.util.UUID.randomUUID().toString(), sessionId = fork.id,
+                            prompt = old.prompt.ifBlank { "[Вложение в исходном чате]" }, inputTokens = null, outputTokens = null))
+                    }
+                    fork.id
+                }
+                mutableState.value = next.copy(photo = pack, darkMode = before.darkMode, storageError = next.storageError || before.storageError)
+                if (repeat != null) send(repeat)
+            } finally { mutableState.update { it.copy(switching = false) } }
+        }
+    }
+
     fun send(profile: Profile) {
         val before = state.value
         val session = before.session ?: return

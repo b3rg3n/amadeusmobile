@@ -97,7 +97,7 @@ private fun Answer(text: String, renderer: Markwon) {
 }
 
 @Composable
-internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching: Boolean, vm: AmadeusViewModel) {
+internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching: Boolean, vm: AmadeusViewModel, profile: Profile?) {
     val context = LocalContext.current
     val renderer = remember(context) {
         Markwon.builder(context).usePlugin(TablePlugin.create(context)).usePlugin(LinkifyPlugin.create())
@@ -128,6 +128,7 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                     Text(turn.modelId.ifBlank { "Amadeus" }, style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary)
                     remember(owner, turn.runId, switching) { Attachments(context, owner).list(turn.runId) }.forEach { ExportAttachment(vm, it) }
+                    if (turn.status != RunStatus.running) BranchActions(vm, turn, profile)
                     val journal = remember(turn.runId, owner, switching, turn.status) {
                         context.getSharedPreferences("actions-$owner", 0).getString(turn.runId, null) ?:
                         if (owner.isBlank()) null else context.getSharedPreferences("sync-$owner", 0)
