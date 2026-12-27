@@ -59,7 +59,7 @@ private fun CopyText(value: String, label: String = "Копировать") {
 private val fence = Regex("(?m)^ {0,3}```([^`\\n]*)\\n([\\s\\S]*?)(?:^ {0,3}```[ \\t]*$|\\z)")
 
 @Composable
-private fun Answer(text: String, renderer: Markwon) {
+private fun Answer(text: String, renderer: Markwon, streaming: Boolean) {
     val color = MaterialTheme.colorScheme.onSurface.toArgb()
     val link = MaterialTheme.colorScheme.primary.toArgb()
     @Composable fun prose(value: String) {
@@ -93,7 +93,15 @@ private fun Answer(text: String, renderer: Markwon) {
         }
         start = block.range.last + 1
     }
-    prose(text.substring(start))
+    // Keep completed Markdown stable. An unfinished table, emphasis or link can
+    // change interpretation on every token; show that paragraph as plain text.
+    val rest = text.substring(start)
+    val boundary = if (streaming) rest.lastIndexOf("\n\n") else rest.length
+    prose(rest.take(boundary.coerceAtLeast(0)))
+    if (streaming) {
+        val tail = rest.substring(if (boundary < 0) 0 else boundary + 2).trimEnd()
+        if (tail.isNotEmpty()) Text(tail, style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 @Composable
@@ -116,12 +124,29 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
     val name = cloud.email.substringBefore('@').ifBlank { "Вы" }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val away by remember { derivedStateOf { list.canScrollBackward } }
-    LaunchedEffect(turns.last().runId) { list.scrollToItem(0) }
+    // Anchor the viewport at the top, even when one answer spans many screens.
+    val away by remember { derivedStateOf { list.canScrollForward } }
+    var follow by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    val endMarker = turns.size
+    LaunchedEffect(turns.last().runId) {
+        if (turns.last().status == RunStatus.running && turns.last().answer.isEmpty()) follow = true
+        snapshotFlow {
+            val info = list.layoutInfo
+            val tail = info.visibleItemsInfo.lastOrNull()
+            Triple(list.isScrollInProgress, list.canScrollForward,
+                (tail?.size to info.viewportEndOffset))
+        }.collect { (scrolling, more, _) ->
+            when {
+                scrolling -> follow = !more
+                !more -> follow = true
+                follow -> list.scrollToItem(endMarker)
+            }
+        }
+    }
     Box(Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
-            contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(turns.asReversed(), key = { it.runId }) { turn ->
+        LazyColumn(Modifier.fillMaxSize(), state = list,
+            contentPadding = PaddingValues(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom)) {
+            items(turns, key = { it.runId }) { turn ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChatPanel(Modifier.fillMaxWidth(), user = true) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,18 +159,9 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                     ChatPanel(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Speaker("Amadeus", turn.modelId)
-                            val journal = remember(turn.runId, owner, switching, turn.status) {
-                                context.getSharedPreferences("actions-$owner", 0).getString(turn.runId, null) ?:
-                                if (owner.isBlank()) null else context.getSharedPreferences("sync-$owner", 0)
-                                    .getString("events:${turn.runId}", null)
-                            }
-                            if (journal != null) {
-                                var expanded by remember { mutableStateOf(false) }
-                                TextButton({ expanded = !expanded }) { Text(if (expanded) "Скрыть действия" else "Действия агента ▾") }
-                                if (expanded) Text(journal, style = MaterialTheme.typography.bodySmall)
-                            }
+                            WorkJournal(turn, owner, switching)
                             if (turn.status != RunStatus.running) Receipts(context, owner).summary(listOf(turn)).takeIf { it.isNotEmpty() }?.let { Text(it) }
-                            if (turn.answer.isNotEmpty()) Answer(turn.answer, renderer)
+                            if (turn.answer.isNotEmpty()) Answer(turn.answer, renderer, turn.status == RunStatus.running)
                             when (turn.status) {
                                 RunStatus.running -> LinearProgressIndicator(Modifier.fillMaxWidth())
                                 RunStatus.done -> Unit
@@ -162,8 +178,9 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                     }
                 }
             }
+            item { Spacer(Modifier.height(1.dp)) }
         }
-        if (away) FilledTonalButton({ scope.launch { list.animateScrollToItem(0) } },
+        if (away) FilledTonalButton({ scope.launch { list.animateScrollToItem(endMarker); follow = true } },
             Modifier.align(Alignment.BottomCenter)) { Text("↓ К последнему") }
     }
 }
