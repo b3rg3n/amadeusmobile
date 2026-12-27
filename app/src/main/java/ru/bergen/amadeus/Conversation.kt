@@ -3,7 +3,7 @@ package ru.bergen.amadeus
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -69,13 +69,13 @@ private fun PhotoButton(model: AmadeusViewModel, state: AppState) {
 internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: AmadeusViewModel) {
     val document = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let { model.attach(it) } }
     val draft = state.session?.draft.orEmpty()
-    Text("${stringResource(R.string.agent)} · В контексте: ${state.turns.count { it.status == RunStatus.done }}", color = MaterialTheme.colorScheme.primary,
-        style = MaterialTheme.typography.labelLarge)
     MemoryButton(model, state, compact = true)
-    Row {
+    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         ToolsButton(model, state)
         Dictation(model, state)
         if (active != null && active.provider in supported) Money(model, active, state)
+        Text("${stringResource(R.string.agent)} · В контексте: ${state.turns.count { it.status == RunStatus.done }}",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
     }
     if (state.switching && model.owner.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.turns.isEmpty()) {
@@ -99,17 +99,22 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
             }
         }
     }
-    OutlinedTextField(value = draft, onValueChange = model::editDraft, readOnly = state.starting || (state.switching && !state.syncing),
-        modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.message)) },
-        shape = MaterialTheme.shapes.extraLarge, maxLines = 4)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        PhotoButton(model, state)
-        TextButton({ document.launch(arrayOf("application/pdf", "image/*", "text/*", "application/json")) },
-            enabled = !state.busy && !state.switching && !state.loadingPhoto) { Text("Файл") }
-        if (state.busy) Button(onClick = model::stop) { Text(stringResource(R.string.stop)) }
-        else Button(onClick = { active?.let(model::send) }, enabled = !state.switching && !active?.model.isNullOrBlank() &&
-            !state.loadingPhoto && (draft.isNotBlank() || state.photo != null)) {
-            Text(stringResource(R.string.send))
+    val look = LocalLook.current
+    ChatPanel(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(6.dp)) {
+            OutlinedTextField(value = draft, onValueChange = model::editDraft, readOnly = state.starting || (state.switching && !state.syncing),
+                modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.message)) },
+                shape = MaterialTheme.shapes.extraLarge, maxLines = 4)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween) {
+                PhotoButton(model, state)
+                TextButton({ document.launch(arrayOf("application/pdf", "image/*", "text/*", "application/json")) },
+                    enabled = !state.busy && !state.switching && !state.loadingPhoto) { Text("Файл") }
+                if (state.busy) Button(onClick = model::stop) { Text(stringResource(R.string.stop)) }
+                else Button(colors = ButtonDefaults.buttonColors(containerColor = look.accent, contentColor = look.foreground), onClick = { active?.let(model::send) }, enabled = !state.switching && !active?.model.isNullOrBlank() &&
+                    !state.loadingPhoto && (draft.isNotBlank() || state.photo != null)) {
+                    Text(stringResource(R.string.send))
+                }
+            }
         }
     }
 }

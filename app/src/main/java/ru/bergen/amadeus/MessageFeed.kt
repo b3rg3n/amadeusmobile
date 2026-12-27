@@ -112,6 +112,8 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                 }
             }).build()
     }
+    val cloud by vm.cloud.collectAsState()
+    val name = cloud.email.substringBefore('@').ifBlank { "Вы" }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val away by remember { derivedStateOf { list.canScrollBackward } }
@@ -121,37 +123,42 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
             contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(turns.asReversed(), key = { it.runId }) { turn ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(Modifier.align(Alignment.End).padding(start = 32.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
-                        SelectionContainer { Text(turn.prompt.ifEmpty { "Вложение" }, Modifier.padding(12.dp)) }
+                    ChatPanel(Modifier.fillMaxWidth(), user = true) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Speaker(name)
+                            SelectionContainer { Text(turn.prompt.ifEmpty { "Вложение" }) }
+                            remember(owner, turn.runId, switching) { Attachments(context, owner).list(turn.runId) }.forEach { ExportAttachment(vm, it) }
+                            if (turn.status != RunStatus.running) BranchActions(vm, turn, profile)
+                        }
                     }
-                    Text(turn.modelId.ifBlank { "Amadeus" }, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary)
-                    remember(owner, turn.runId, switching) { Attachments(context, owner).list(turn.runId) }.forEach { ExportAttachment(vm, it) }
-                    if (turn.status != RunStatus.running) BranchActions(vm, turn, profile)
-                    val journal = remember(turn.runId, owner, switching, turn.status) {
-                        context.getSharedPreferences("actions-$owner", 0).getString(turn.runId, null) ?:
-                        if (owner.isBlank()) null else context.getSharedPreferences("sync-$owner", 0)
-                            .getString("events:${turn.runId}", null)
-                    }
-                    if (journal != null) {
-                        var expanded by remember { mutableStateOf(false) }
-                        TextButton({ expanded = !expanded }) { Text(if (expanded) "Скрыть действия" else "Действия агента ▾") }
-                        if (expanded) Text(journal, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (turn.status != RunStatus.running) Receipts(context, owner).summary(listOf(turn)).takeIf { it.isNotEmpty() }?.let { Text(it) }
-                    if (turn.answer.isNotEmpty()) Answer(turn.answer, renderer)
-                    when (turn.status) {
-                        RunStatus.running -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        RunStatus.done -> Unit
-                        RunStatus.cancelled -> Text("Остановлено")
-                        else -> Text(turn.error ?: "Ответ прерван", color = MaterialTheme.colorScheme.error)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (turn.inputTokens != null || turn.outputTokens != null)
-                            Text("Токены ↑ ${turn.inputTokens ?: "—"} ↓ ${turn.outputTokens ?: "—"}",
-                                Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                        if (turn.answer.isNotEmpty()) CopyText(turn.answer)
+                    ChatPanel(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Speaker("Amadeus", turn.modelId)
+                            val journal = remember(turn.runId, owner, switching, turn.status) {
+                                context.getSharedPreferences("actions-$owner", 0).getString(turn.runId, null) ?:
+                                if (owner.isBlank()) null else context.getSharedPreferences("sync-$owner", 0)
+                                    .getString("events:${turn.runId}", null)
+                            }
+                            if (journal != null) {
+                                var expanded by remember { mutableStateOf(false) }
+                                TextButton({ expanded = !expanded }) { Text(if (expanded) "Скрыть действия" else "Действия агента ▾") }
+                                if (expanded) Text(journal, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (turn.status != RunStatus.running) Receipts(context, owner).summary(listOf(turn)).takeIf { it.isNotEmpty() }?.let { Text(it) }
+                            if (turn.answer.isNotEmpty()) Answer(turn.answer, renderer)
+                            when (turn.status) {
+                                RunStatus.running -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                                RunStatus.done -> Unit
+                                RunStatus.cancelled -> Text("Остановлено")
+                                else -> Text(turn.error ?: "Ответ прерван", color = MaterialTheme.colorScheme.error)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (turn.inputTokens != null || turn.outputTokens != null)
+                                    Text("Токены ↑ ${turn.inputTokens ?: "—"} ↓ ${turn.outputTokens ?: "—"}",
+                                        Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                                if (turn.answer.isNotEmpty()) CopyText(turn.answer)
+                            }
+                        }
                     }
                 }
             }

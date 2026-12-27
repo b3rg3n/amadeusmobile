@@ -82,6 +82,20 @@ internal fun AppearanceSettings() {
                     shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(title) }
             }
         }
+        Column(Modifier.fillMaxWidth().chatBackdrop().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChatPanel(Modifier.fillMaxWidth(), user = true) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Speaker("Вы")
+                    Text("Как выглядит чат?")
+                }
+            }
+            ChatPanel(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Speaker("Amadeus", "")
+                    Text("Вот так. Попробуйте другой акцент.")
+                }
+            }
+        }
         Text("Акцентный цвет", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             palette.forEach { (hex, name) ->

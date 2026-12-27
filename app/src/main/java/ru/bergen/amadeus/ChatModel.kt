@@ -28,10 +28,10 @@ internal fun ChatModel(state: AppState, registry: Registry, vm: ConnectionsViewM
     val label = when {
         active != null -> "${active.name} · ${active.model}"
         session.providerId != null -> stringResource(R.string.missing_profile)
-        else -> stringResource(R.string.offline)
+        else -> stringResource(R.string.chat_model)
     }
     TextButton(onClick = { show = true }, enabled = !state.busy && !state.switching && !state.loadingPhoto) {
-        Text("$label ▾", maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("$label ▾", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (!show) return
     val catalogs by vm.models.collectAsStateWithLifecycle()

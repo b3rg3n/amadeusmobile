@@ -40,21 +40,26 @@ fun ChatScreen(session: ChatSession, registry: Registry, connections: Connection
         }
     ) {
         Scaffold(
-            modifier = Modifier.imePadding(),
+            modifier = Modifier.imePadding().chatBackdrop(),
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
-                TopAppBar(
-                    title = { Text(session.title, maxLines = 1) },
-                    navigationIcon = {
-                        TextButton(onClick = { scope.launch { drawer.open() } }) {
-                            Text(stringResource(R.string.history))
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    HeaderIcon(stringResource(R.string.history), true) { scope.launch { drawer.open() } }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(session.title, maxLines = 1, style = MaterialTheme.typography.titleMedium,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        androidx.compose.runtime.key(session.id) {
+                            ChatModel(state, registry, connections, model, model::choose, configure)
                         }
                     }
-                )
+                    HeaderIcon(stringResource(R.string.settings), false, openSettings)
+                }
             }
         ) { insets ->
-            Column(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
+            Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 12.dp, vertical = 4.dp)) {
                 androidx.compose.runtime.key(session.id) {
-                    ChatModel(state, registry, connections, model, model::choose, configure)
                     Conversation(state, registry.forChat(session), model)
                 }
             }
