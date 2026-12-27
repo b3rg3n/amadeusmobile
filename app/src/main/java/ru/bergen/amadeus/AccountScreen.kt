@@ -57,6 +57,11 @@ internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewMod
                 Text(cloud.email, style = MaterialTheme.typography.titleMedium)
                 MemoryButton(vm, state)
                 Text("Синхронизация отправляет и загружает текст чатов аккаунта без фото и черновиков. Удаление на телефоне только скрывает облачный чат.")
+                val automatic by vm.autoSync.collectAsStateWithLifecycle()
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Автосинхронизация всех чатов аккаунта при открытии, после ответа и переименования", Modifier.weight(1f))
+                    Switch(checked = automatic, onCheckedChange = vm::setAutoSync, enabled = ready)
+                }
                 Button(vm::syncChats, enabled = ready) { Text("Синхронизировать чаты") }
                 HorizontalDivider()
                 Text("Ключи PlusVibe и Polza", style = MaterialTheme.typography.titleMedium)

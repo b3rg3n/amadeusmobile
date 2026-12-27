@@ -41,7 +41,7 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
             }
         }
     }
-    OutlinedTextField(value = draft, onValueChange = model::editDraft, readOnly = state.starting || state.switching,
+    OutlinedTextField(value = draft, onValueChange = model::editDraft, readOnly = state.starting || (state.switching && !state.syncing),
         modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.message)) },
         shape = MaterialTheme.shapes.extraLarge, maxLines = 4)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AmadeusApplication : Application() {
@@ -27,6 +28,7 @@ data class AppState(
     val loadingPhoto: Boolean = false,
     val photo: Photo? = null,
     val switching: Boolean = false,
+    val syncing: Boolean = false,
     val choices: List<ProviderPreferences> = emptyList(),
     val notice: Int? = null
 )
@@ -67,16 +69,61 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun refreshMemory() = account { loadMemory() }
 
+    private val syncSettings = application.getSharedPreferences("sync-$owner", 0)
+    private val automatic = MutableStateFlow(owner.isNotEmpty() && syncSettings.getBoolean("automatic", false))
+    internal val autoSync = automatic.asStateFlow()
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private var firstStart = true
+    private var retry: kotlinx.coroutines.Job? = null
+    private var failures = 0
+
+    internal fun setAutoSync(enabled: Boolean) {
+        if (owner.isEmpty() || owner != api.owner || state.value.switching) return
+        syncSettings.edit().putBoolean("automatic", enabled).apply()
+        automatic.value = enabled
+        retry?.cancel()
+        failures = 0
+        requestSync()
+    }
+
+    internal fun onForeground() {
+        if (firstStart) firstStart = false else requestSync()
+    }
+
+    private fun requestSync() {
+        if (automatic.value && owner == api.owner) requests.trySend(Unit)
+    }
+
+    private fun scheduleRetry() {
+        val seconds = listOf(10L, 30L, 120L).getOrNull(failures) ?: return
+        failures++
+        retry = viewModelScope.launch {
+            kotlinx.coroutines.delay(seconds * 1000)
+            requestSync()
+        }
+    }
+
     init {
         viewModelScope.launch {
             persist { mutableState.value = repository.restore() }
             if (owner.isNotEmpty()) {
-                if ((application as AmadeusApplication).epoch.value > 0) {
-                    account {
-                        loadMemory()
-                        ChatSync(application, this, repository).sync(pullOnly = true)
-                    }
-                } else refreshMemory()
+                val login = (application as AmadeusApplication).epoch.value > 0
+                account(automatic.value) {
+                    val profile = loadMemory()
+                    if (login || automatic.value) {
+                        ChatSync(application, this, repository).sync(pullOnly = !automatic.value)
+                    } else profile
+                }
+            }
+        }
+        viewModelScope.launch {
+            for (request in requests) {
+                kotlinx.coroutines.delay(500)
+                state.first { it.session != null && !it.busy && !it.switching && !it.loadingPhoto && it.photo == null }
+                requests.tryReceive() // Coalesce triggers accumulated during generation or navigation.
+                if (!automatic.value || owner != api.owner) continue
+                retry?.cancel()
+                account(true) { ChatSync(getApplication<Application>(), this, repository).sync() }
             }
         }
         viewModelScope.launch {
@@ -133,16 +180,21 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    internal fun account(action: suspend CloudApi.(ConnectionStore) -> String) {
+    internal fun account(backgroundSync: Boolean = false, action: suspend CloudApi.(ConnectionStore) -> String) {
         val before = state.value
         val active = before.session ?: return
         if (before.busy || before.loadingPhoto || before.switching || before.photo != null || owner != api.owner) return
-        mutableState.update { it.copy(switching = true) }
-        cloud.update { it.copy(message = "Подключение…") }
+        mutableState.update { it.copy(switching = true, syncing = backgroundSync) }
+        cloud.update { it.copy(message = if (backgroundSync) "Синхронизация…" else "Подключение…") }
         drafts.trySend {
             try {
                 val message = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     api.action(connections)
+                }
+                if (backgroundSync) failures = 0
+                if (api.owner != owner) {
+                    retry?.cancel()
+                    automatic.value = false
                 }
                 cloud.update { it.copy(email = api.email, message = message) }
             } catch (e: CancellationException) { throw e }
@@ -152,13 +204,22 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                     is java.io.IOException -> "Нет связи с API. Повторите позже."
                     else -> "Не удалось обработать данные. Проверьте подключение и версию API."
                 }
+                if (backgroundSync && e is java.io.IOException) scheduleRetry()
                 cloud.update { it.copy(message = message) }
             } finally {
                 if (api.owner == owner) {
                     try {
                         val next = repository.open { active.id }
-                        mutableState.update { next.copy(darkMode = it.darkMode, storageError = it.storageError || next.storageError) }
-                    } finally { mutableState.update { it.copy(switching = false) } }
+                        mutableState.update { old ->
+                            // Draft writes made during network IO are queued behind this operation.
+                            val session = next.session?.let { restored ->
+                                if (backgroundSync && restored.id == old.session?.id)
+                                    restored.copy(draft = old.session.draft) else restored
+                            }
+                            next.copy(session = session, darkMode = old.darkMode,
+                                storageError = old.storageError || next.storageError)
+                        }
+                    } finally { mutableState.update { it.copy(switching = false, syncing = false) } }
                 } else {
                     memoryState.value = AccountMemory()
                     (getApplication<Application>() as AmadeusApplication).epoch.update { it + 1 }
@@ -190,6 +251,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     fun renameChat(id: String, title: String) = change { active ->
         require(title.isNotBlank())
         update(checkNotNull(session(id)).copy(title = title.trim(), titleSource = "manual"))
+        requestSync()
         active.id
     }
 
@@ -244,6 +306,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     generate(request, profile, before, turn)
                 }
+                requestSync()
             } finally {
                 stream = null
                 mutableState.update { it.copy(busy = false, starting = false) }
@@ -293,7 +356,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun editDraft(text: String) {
-        if (state.value.switching || state.value.starting) return
+        if ((state.value.switching && !state.value.syncing) || state.value.starting) return
         val session = mutableState.value.session?.copy(draft = text) ?: return
         mutableState.update { it.copy(session = session) }
         drafts.trySend { repository.saveDraft(session.id, session.draft) }

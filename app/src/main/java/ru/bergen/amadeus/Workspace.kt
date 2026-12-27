@@ -109,6 +109,9 @@ abstract class WorkspaceDao {
     @Query("SELECT * FROM turns WHERE sessionId=:sessionId ORDER BY position")
     abstract suspend fun history(sessionId: String): List<Turn>
 
+    @Query("SELECT runId FROM turns WHERE sessionId=:sessionId ORDER BY position DESC LIMIT 1")
+    abstract suspend fun lastRunId(sessionId: String): String?
+
     @Insert
     abstract suspend fun insert(turn: Turn)
 

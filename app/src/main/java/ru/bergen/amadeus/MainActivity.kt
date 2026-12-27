@@ -27,6 +27,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun WorkspaceUI(epoch: Int) {
         val model: AmadeusViewModel = viewModel(key = "chat:$epoch")
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
+            model.onForeground()
+        }
         val state by model.state.collectAsStateWithLifecycle()
         LaunchedEffect(state.darkMode) {
             val bars = SystemBarStyle.auto(0, 0) { state.darkMode }

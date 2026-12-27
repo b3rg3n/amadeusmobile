@@ -59,7 +59,7 @@ internal class ChatSync(context: Context, private val api: CloudApi, private val
             if (pullOnly && (row == null || chat?.titleSource == "manual")) continue
             if (chat != null && row != null && chat.syncKey == key &&
                 chat.titleSource != "manual" && meta.getLong("revision:$key", -1) == row.getLong("revision") &&
-                meta.getString("last:$key", null) == dao.history(chat.id).lastOrNull()?.runId) {
+                meta.getString("last:$key", null) == dao.lastRunId(chat.id)) {
                 synced++
                 continue
             }
