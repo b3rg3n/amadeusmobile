@@ -23,6 +23,31 @@ import io.noties.markwon.linkify.LinkifyPlugin
 import kotlinx.coroutines.launch
 
 @Composable
+internal fun ExportAttachment(vm: AmadeusViewModel, item: org.json.JSONObject) {
+    val context = LocalContext.current
+    val name = item.getString("name")
+    val state by vm.state.collectAsState()
+    val ready = !state.busy && !state.switching && !state.loadingPhoto && state.photo == null
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) vm.account {
+            val result = runCatching {
+                val bytes = vm.files.load(item, this)
+                checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(bytes) }
+                "Сохранено"
+            }.getOrDefault("Не удалось сохранить файл")
+            android.os.Handler(context.mainLooper).post { Toast.makeText(context, result, Toast.LENGTH_LONG).show() }
+            result
+        }
+    }
+    val fits = item.optLong("size") in 1..FILE_LIMIT.toLong()
+    TextButton({ picker.launch(name) }, enabled = ready && fits) {
+        Text("📎 $name · " + if (fits) "Сохранить" else "Вне лимита")
+    }
+}
+
+@Composable
 private fun CopyText(value: String, label: String = "Копировать") {
     val context = LocalContext.current
     TextButton(onClick = {
@@ -72,7 +97,7 @@ private fun Answer(text: String, renderer: Markwon) {
 }
 
 @Composable
-internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching: Boolean) {
+internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching: Boolean, vm: AmadeusViewModel) {
     val context = LocalContext.current
     val renderer = remember(context) {
         Markwon.builder(context).usePlugin(TablePlugin.create(context)).usePlugin(LinkifyPlugin.create())
@@ -102,7 +127,7 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                     }
                     Text(turn.modelId.ifBlank { "Amadeus" }, style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary)
-                    remember(owner, turn.runId, switching) { Attachments(context, owner).list(turn.runId) }.forEach { Text("📎 ${it.getString("name")}") }
+                    remember(owner, turn.runId, switching) { Attachments(context, owner).list(turn.runId) }.forEach { ExportAttachment(vm, it) }
                     val journal = remember(turn.runId, owner, switching, turn.status) {
                         context.getSharedPreferences("actions-$owner", 0).getString(turn.runId, null) ?:
                         if (owner.isBlank()) null else context.getSharedPreferences("sync-$owner", 0)

@@ -272,6 +272,12 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal val mediaSync = MutableStateFlow(syncSettings.getBoolean("media", false))
+    internal fun setMedia(enabled: Boolean) {
+        syncSettings.edit().putBoolean("media", enabled).apply()
+        mediaSync.value = enabled
+    }
+
     internal fun syncChats() = account {
         preferences.refresh()
         loadMemory()

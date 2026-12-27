@@ -70,6 +70,31 @@ internal class CloudApi(context: Context) {
         }
     }
 
+    fun media(item: JSONObject, bytes: ByteArray? = null): ByteArray {
+        val id = item.uuid("id")
+        check(owner.isNotEmpty())
+        if (access.isEmpty()) refresh()
+        repeat(2) { attempt ->
+            val url = okhttp3.HttpUrl.Builder().scheme("https").host("ai.studymanager.site")
+                .addPathSegments("api/v1/media/$id").apply {
+                    if (bytes != null) addQueryParameter("name", item.getString("name"))
+                }.build()
+            val request = Request.Builder().url(url).header("Authorization", "Bearer $access").apply {
+                if (bytes != null) put(bytes.toRequestBody("application/octet-stream".toMediaType()))
+            }.build()
+            client.newCall(request).execute().use {
+                if (it.code != 401 || attempt != 0) {
+                    if (!it.isSuccessful) throw CloudFailure("Ошибка вложения: ${it.code}")
+                    val source = it.body!!.source()
+                    require(!source.request(FILE_LIMIT + 1L))
+                    return source.readByteArray()
+                }
+            }
+            refresh()
+        }
+        error("media")
+    }
+
     fun logout(): Boolean {
         val revoked = runCatching { call("/auth/logout", "POST", JSONObject()) }.isSuccess
         access = ""

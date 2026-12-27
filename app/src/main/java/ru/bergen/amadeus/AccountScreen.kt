@@ -56,11 +56,16 @@ internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewMod
             } else {
                 Text(cloud.email, style = MaterialTheme.typography.titleMedium)
                 MemoryButton(vm, state)
-                Text("Синхронизация отправляет и загружает текст чатов аккаунта без фото и черновиков. Удаление на телефоне только скрывает облачный чат.")
+                Text("Синхронизация отправляет и загружает текст чатов аккаунта без черновиков. Удаление на телефоне только скрывает облачный чат.")
                 val automatic by vm.autoSync.collectAsStateWithLifecycle()
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text("Автосинхронизация всех чатов аккаунта при открытии, после ответа и переименования", Modifier.weight(1f))
                     Switch(checked = automatic, onCheckedChange = vm::setAutoSync, enabled = ready)
+                }
+                val media by vm.mediaSync.collectAsStateWithLifecycle()
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Отправлять также все вложения аккаунта, включая старые. С компьютера — скачивание по нажатию (до 6 МиБ).", Modifier.weight(1f))
+                    Switch(checked = media, onCheckedChange = vm::setMedia, enabled = ready)
                 }
                 Button(vm::syncChats, enabled = ready) { Text("Синхронизировать чаты") }
                 HorizontalDivider()

@@ -17,7 +17,7 @@ private fun JSONObject.turn(session: String, index: Int): Turn {
         else -> RunStatus.error
     }
     return Turn(uuid("runId"), session, index, getString("providerId"),
-        if (isNull("modelId")) "" else getString("modelId"), getString("prompt"), getString("answer"), status,
+        if (isNull("modelId")) "" else getString("modelId"), if (isNull("prompt")) "" else getString("prompt"), getString("answer"), status,
         inputTokens = info?.number("inputTokens"), outputTokens = info?.number("outputTokens"))
 }
 
@@ -32,6 +32,8 @@ private fun Turn.payload() = JSONObject().put("runId", runId).put("providerId", 
 
 internal class ChatSync(context: Context, private val api: CloudApi, private val repo: LocalRepository) {
     private val meta = context.getSharedPreferences("sync-${api.owner}", Context.MODE_PRIVATE)
+    private val files = Attachments(context, api.owner)
+    private val media = meta.getBoolean("media", false)
     private val dao = repo.dao
     private val root = "/sessions"
 
@@ -58,7 +60,7 @@ internal class ChatSync(context: Context, private val api: CloudApi, private val
             }
             if (pullOnly && (row == null || chat?.titleSource == "manual")) continue
             if (chat != null && row != null && chat.syncKey == key &&
-                chat.titleSource != "manual" && meta.getLong("revision:$key", -1) == row.getLong("revision") &&
+                (!media || meta.getBoolean("media:$key", false)) && chat.titleSource != "manual" && meta.getLong("revision:$key", -1) == row.getLong("revision") &&
                 meta.getString("last:$key", null) == dao.lastRunId(chat.id)) {
                 synced++
                 continue
@@ -73,6 +75,28 @@ internal class ChatSync(context: Context, private val api: CloudApi, private val
             } catch (_: android.database.sqlite.SQLiteConstraintException) { skipped++ }
         }
         return "Синхронизировано: $synced. Отложено (удаление, конфликт или генерация): $skipped"
+    }
+
+    private fun pushMedia(key: String, title: String, local: List<Turn>, arr: JSONArray, basisRevision: Long): Boolean {
+        var first = arr.length()
+        val ids = local.mapIndexed { index, turn ->
+            val known = arr.optJSONObject(index)?.optJSONArray("attachments") ?: JSONArray()
+            val remote = List(known.length()) { known.getJSONObject(it).uuid("id") }
+            val fresh = files.list(turn.runId).filter { !it.has("sha256") && it.uuid("id") !in remote }
+            if (fresh.isNotEmpty()) first = minOf(first, index)
+            fresh.forEach { api.media(it, files.load(it, api)) }
+            fresh.map { it.uuid("id") }
+        }
+        if (ids.all { it.isEmpty() }) return false
+        val payload = JSONArray()
+        val replay = first < arr.length()
+        local.forEachIndexed { index, t ->
+            if (replay || index >= first) payload.put(t.payload().put("attachmentIds", JSONArray(ids[index]))
+                .put("attachmentOnly", t.prompt.isBlank()))
+        }
+        val path = if (replay) "$root/sync/$key" else "$root/sync/$key/delta/${basisRevision}/$first"
+        api.call(path, "PUT", JSONObject().put("title", title).put("turns", payload))
+        return true
     }
 
     private suspend fun merge(key: String, chat: ChatSession?, row: JSONObject?, pullOnly: Boolean): Boolean {
@@ -95,7 +119,9 @@ internal class ChatSync(context: Context, private val api: CloudApi, private val
         if (renamed && previous != title) return false
         val acknowledged = meta.getInt("count:$key", 0)
         if (incoming.size < acknowledged || local.size < acknowledged) return false
-        if (local.size > incoming.size) {
+        if (media && !pullOnly && pushMedia(key, title, local + incoming.drop(local.size), arr, snapshot?.getLong("revision") ?: 0L)) {
+            meta.edit().remove("revision:$key").apply()
+        } else if (local.size > incoming.size) {
             if (pullOnly) return false
             val delta = JSONArray()
             local.drop(incoming.size).forEach { delta.put(it.payload()) }
@@ -115,13 +141,14 @@ internal class ChatSync(context: Context, private val api: CloudApi, private val
             if (chat == null) dao.insert(next) else dao.update(next)
             incoming.drop(local.size).forEach { dao.insert(it) }
         }
-        val editor = meta.edit().putString("title:$key", next.title)
+        val editor = meta.edit().putString("title:$key", next.title).putBoolean("media:$key", media && !pullOnly)
             .putInt("count:$key", maxOf(local.size, incoming.size))
         if (snapshot != null && !renamed && local.size <= incoming.size) {
             editor.putLong("revision:$key", snapshot.getLong("revision"))
                 .putString("last:$key", incoming.lastOrNull()?.runId)
         }
         repeat(arr.length()) { i ->
+            if (media) files.remote(incoming[i].runId, arr.getJSONObject(i).optJSONArray("attachments") ?: JSONArray())
             val events = arr.getJSONObject(i).optJSONObject("journal")?.optJSONArray("events")
             if (events != null && events.length() > 0) {
                 val labels = List(events.length()) { index ->

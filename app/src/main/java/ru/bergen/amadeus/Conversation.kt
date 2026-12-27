@@ -33,7 +33,7 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
                 color = MaterialTheme.colorScheme.primary)
         }
     } else {
-        MessageFeed(state.turns, model.owner, state.switching)
+        MessageFeed(state.turns, model.owner, state.switching, model)
     }
     state.notice?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
     if (state.loadingPhoto) LinearProgressIndicator(Modifier.fillMaxWidth())

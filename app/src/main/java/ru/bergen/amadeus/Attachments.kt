@@ -56,6 +56,25 @@ internal class Attachments(context: Context, owner: String) {
         }
         check(prefs.edit().putString(run, data.toString()).commit())
     }
+    fun remote(run: String, data: JSONArray) {
+        val byId = list(run).filterNot { it.has("sha256") }.associateBy { it.uuid("id") }.toMutableMap()
+        repeat(data.length()) { i ->
+            val item = data.getJSONObject(i)
+            byId[item.uuid("id")] = item
+        }
+        prefs.edit().putString(run, JSONArray(byId.values).toString()).apply()
+    }
+    fun load(item: JSONObject, api: CloudApi): ByteArray {
+        require(item.getLong("size") in 1..FILE_LIMIT.toLong())
+        val path = file(item.uuid("id"))
+        val data = if (path.exists()) path.readBytes() else api.media(item)
+        require(data.size == item.getInt("size"))
+        if (item.has("sha256")) {
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+            check(hash.equals(item.getString("sha256"), true))
+        }
+        return data
+    }
     fun forget(run: String) {
         list(run).forEach { file(it.uuid("id")).delete() }
         prefs.edit().remove(run).apply()
