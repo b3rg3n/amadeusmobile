@@ -8,9 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
 @Composable
-internal fun BranchActions(vm: AmadeusViewModel, turn: Turn, profile: Profile?) {
-    val state by vm.state.collectAsState()
-    val ready = !state.busy && !state.switching && !state.loadingPhoto && state.photo == null
+internal fun BranchActions(vm: AmadeusViewModel, turn: Turn, profile: Profile?, ready: Boolean) {
     var mode by remember(turn.runId) { mutableStateOf(0) }
     var text by remember(turn.runId) { mutableStateOf(turn.prompt) }
     Row {

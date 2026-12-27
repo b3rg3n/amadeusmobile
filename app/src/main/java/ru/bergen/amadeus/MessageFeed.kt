@@ -23,11 +23,9 @@ import io.noties.markwon.linkify.LinkifyPlugin
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ExportAttachment(vm: AmadeusViewModel, item: org.json.JSONObject) {
+internal fun ExportAttachment(vm: AmadeusViewModel, item: org.json.JSONObject, ready: Boolean) {
     val context = LocalContext.current
     val name = item.getString("name")
-    val state by vm.state.collectAsState()
-    val ready = !state.busy && !state.switching && !state.loadingPhoto && state.photo == null
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
@@ -105,7 +103,7 @@ private fun Answer(text: String, renderer: Markwon, streaming: Boolean) {
 }
 
 @Composable
-internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching: Boolean, vm: AmadeusViewModel, profile: Profile?) {
+internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching: Boolean, vm: AmadeusViewModel, profile: Profile?, ready: Boolean) {
     val context = LocalContext.current
     val renderer = remember(context) {
         Markwon.builder(context).usePlugin(TablePlugin.create(context)).usePlugin(LinkifyPlugin.create())
@@ -120,6 +118,7 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                 }
             }).build()
     }
+    val avatar by vm.avatar.collectAsState()
     val cloud by vm.cloud.collectAsState()
     val name = cloud.email.substringBefore('@').ifBlank { "Вы" }
     val list = rememberLazyListState()
@@ -147,40 +146,50 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
         LazyColumn(Modifier.fillMaxSize(), state = list,
             contentPadding = PaddingValues(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom)) {
             items(turns, key = { it.runId }) { turn ->
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChatPanel(Modifier.fillMaxWidth(), user = true) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Speaker(name, avatar = vm.avatar.collectAsState().value)
-                            SelectionContainer { Text(turn.prompt.ifEmpty { "Вложение" }) }
-                            remember(owner, turn.runId, switching) { Attachments(context, owner).list(turn.runId) }.forEach { ExportAttachment(vm, it) }
-                            if (turn.status != RunStatus.running) BranchActions(vm, turn, profile)
-                        }
-                    }
-                    ChatPanel(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Speaker("Amadeus", turn.modelId)
-                            WorkJournal(turn, owner, switching)
-                            if (turn.status != RunStatus.running) Receipts(context, owner).summary(listOf(turn)).takeIf { it.isNotEmpty() }?.let { Text(it) }
-                            if (turn.answer.isNotEmpty()) Answer(turn.answer, renderer, turn.status == RunStatus.running)
-                            when (turn.status) {
-                                RunStatus.running -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                                RunStatus.done -> Unit
-                                RunStatus.cancelled -> Text("Остановлено")
-                                else -> Text(turn.error ?: "Ответ прерван", color = MaterialTheme.colorScheme.error)
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (turn.inputTokens != null || turn.outputTokens != null)
-                                    Text("Токены ↑ ${turn.inputTokens ?: "—"} ↓ ${turn.outputTokens ?: "—"}",
-                                        Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                                if (turn.answer.isNotEmpty()) CopyText(turn.answer)
-                            }
-                        }
-                    }
-                }
+                MessageRow(turn, owner, switching, ready, vm, profile, name, avatar, renderer)
             }
             item { Spacer(Modifier.height(1.dp)) }
         }
         if (away) FilledTonalButton({ scope.launch { list.animateScrollToItem(endMarker); follow = true } },
             Modifier.align(Alignment.BottomCenter)) { Text("↓ К последнему") }
+    }
+}
+
+// Isolate unchanged rows from draft edits and streaming updates to the final turn.
+@Composable
+private fun MessageRow(turn: Turn, owner: String, switching: Boolean, ready: Boolean,
+                       vm: AmadeusViewModel, profile: Profile?, name: String,
+                       avatar: android.graphics.Bitmap?, renderer: Markwon) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChatPanel(Modifier.fillMaxWidth(), user = true) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Speaker(name, avatar = avatar)
+                SelectionContainer { Text(turn.prompt.ifEmpty { "Вложение" }) }
+                remember(owner, turn.runId, switching) { vm.files.list(turn.runId) }.forEach { ExportAttachment(vm, it, ready) }
+                if (turn.status != RunStatus.running) BranchActions(vm, turn, profile, ready)
+            }
+        }
+        ChatPanel(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Speaker("Amadeus", turn.modelId)
+                WorkJournal(turn, owner, switching)
+                if (turn.status != RunStatus.running) remember(owner, turn.runId, switching, ready) {
+                    vm.receipts.summary(listOf(turn))
+                }.takeIf { it.isNotEmpty() }?.let { Text(it) }
+                if (turn.answer.isNotEmpty()) Answer(turn.answer, renderer, turn.status == RunStatus.running)
+                when (turn.status) {
+                    RunStatus.running -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    RunStatus.done -> Unit
+                    RunStatus.cancelled -> Text("Остановлено")
+                    else -> Text(turn.error ?: "Ответ прерван", color = MaterialTheme.colorScheme.error)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (turn.inputTokens != null || turn.outputTokens != null)
+                        Text("Токены ↑ ${turn.inputTokens ?: "—"} ↓ ${turn.outputTokens ?: "—"}",
+                            Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                    if (turn.answer.isNotEmpty()) CopyText(turn.answer)
+                }
+            }
+        }
     }
 }

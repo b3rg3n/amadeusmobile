@@ -40,17 +40,23 @@ internal fun WorkspacePages(session: ChatSession, registry: Registry, connection
     }
     BackHandler(pager.currentPage != CHAT) { go(CHAT) }
     ToolPermission(model)
+    // Precompose both neighbors for swipes, but don't invalidate them on tokens or draft edits.
+    val sideState = androidx.compose.runtime.remember(session.id, state.darkMode, state.busy,
+        state.switching, state.loadingPhoto, state.photo) {
+        AppState(session = session.copy(draft = ""), darkMode = state.darkMode, busy = state.busy,
+            switching = state.switching, loadingPhoto = state.loadingPhoto, photo = state.photo)
+    }
     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
         when (page) {
             HISTORY -> Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
                     Text(stringResource(R.string.history), style = MaterialTheme.typography.headlineSmall)
-                    ChatHistory(state, model, registry.active) { go(CHAT) }
+                    ChatHistory(sideState, model, registry.active) { go(CHAT) }
                 }
             }
             CHAT -> ChatScreen(session, registry, connections, configure, state, model,
                 openHistory = { go(HISTORY) }, openSettings = { go(SETTINGS) })
-            SETTINGS -> SettingsScreen(state, model, registry.forChat(session), configure, account)
+            SETTINGS -> SettingsScreen(sideState, model, registry.forChat(session), configure, account)
         }
     }
 }

@@ -108,7 +108,7 @@ internal fun Money(vm: AmadeusViewModel, p: Profile, state: AppState) {
     var text by remember(p) { mutableStateOf("") }
     val ready = !state.busy && !state.switching && !state.loadingPhoto && state.photo == null
     fun refresh(sync: Boolean) = vm.account { store ->
-        text = runCatching { vm.receipts.report(this, p, store.token(p), sync, state.turns) }.getOrDefault("Ошибка загрузки или обмена расходами")
+        text = runCatching { vm.receipts.report(this, p, store.token(p), sync, vm.state.value.turns) }.getOrDefault("Ошибка загрузки или обмена расходами")
         "Запрос расходов завершён"
     }
     TextButton({ open = true; refresh(false) }, enabled = ready) { Text("Расходы · ₽") }
