@@ -21,6 +21,8 @@ internal class Agent(context: Context, owner: String, private val api: CloudApi)
     private val log = context.getSharedPreferences("actions-$owner", 0)
     val permission = MutableStateFlow<Permission?>(null)
     private val tools = mapOf(
+        "search_public_web" to ("Search via Amadeus account. Public queries only. Cite links. Never include private data." to "query"),
+        "web_fetch" to ("Read public HTTPS page. Cite URL. Never send private data." to "url"),
         "local_time" to ("Read current local date, time and time zone" to ""),
         "attachment_info" to ("List current attachments and sizes" to "")
     )
@@ -39,6 +41,7 @@ internal class Agent(context: Context, owner: String, private val api: CloudApi)
         val key = tools.getValue(name).second
         require(if (key.isEmpty()) args.length() == 0 else args.length() == 1 && args.opt(key) is String)
         return when (name) {
+            "search_public_web", "web_fetch" -> web(name, args.getString(key), stream, api)
             "local_time" -> ZonedDateTime.now().toString()
             "attachment_info" -> pack?.parts?.joinToString { "${it.name}: ${it.bytes.size} bytes" } ?: "none"
             else -> error("unknown tool")
@@ -105,11 +108,11 @@ internal fun ToolsButton(vm: AmadeusViewModel, state: AppState) {
         Text(if (enabled) "Инструменты ✓" else "Инструменты")
     }
     if (show) AlertDialog({ show = false }, text = {
-        Text("Разрешить на одно сообщение время устройства и сведения о вложениях? До 4 платных запросов к модели, без потока. Нужна поддержка tools.")
+        Text("Разрешить на одно сообщение время устройства и сведения о вложениях? Веб и поиск через аккаунт — с отдельным подтверждением. До 4 платных запросов к модели, без потока. Нужна поддержка tools.")
     }, confirmButton = { TextButton({ vm.tools.value = true; show = false }) { Text("Разрешить") } },
         dismissButton = { TextButton({ show = false }) { Text("Отмена") } })
     permission?.let { p ->
-        AlertDialog({ p.answer.complete(false) }, text = { Text(p.description) },
+        AlertDialog({ p.answer.complete(false) }, text = { androidx.compose.foundation.lazy.LazyColumn { item { Text(p.description) } } },
             confirmButton = { TextButton({ p.answer.complete(true) }) { Text("Разрешить") } },
             dismissButton = { TextButton({ p.answer.complete(false) }) { Text("Отклонить") } })
     }

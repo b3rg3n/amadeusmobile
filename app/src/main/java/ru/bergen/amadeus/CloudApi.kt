@@ -24,12 +24,12 @@ internal class CloudApi(context: Context) {
     val email get() = prefs.getString("email", null).orEmpty()
     private var access = ""
 
-    private fun raw(path: String, method: String, body: JSONObject?, token: String): String {
+    private fun raw(path: String, method: String, body: JSONObject?, token: String, stream: ChatStream? = null): String {
         val request = Request.Builder().url(base + path).apply {
             if (token.isNotEmpty()) header("Authorization", "Bearer $token")
             method(method, body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType()))
         }.build()
-        client.newCall(request).execute().use { response ->
+        client.newCall(request).also { stream?.track(it) }.execute().use { response ->
             if (!response.isSuccessful) throw CloudFailure(when (response.code) {
                 401 -> if (path == "/auth/login") "Проверьте почту и пароль" else "Войдите заново"
                 403 -> "Проверьте пароль и права доступа"
@@ -60,13 +60,13 @@ internal class CloudApi(context: Context) {
         remember(pair, owner, email)
     }
 
-    fun call(path: String, method: String = "GET", body: JSONObject? = null): String {
+    fun call(path: String, method: String = "GET", body: JSONObject? = null, stream: ChatStream? = null): String {
         check(owner.isNotEmpty())
         if (access.isEmpty()) refresh()
-        return try { raw(path, method, body, access) } catch (e: CloudFailure) {
+        return try { raw(path, method, body, access, stream) } catch (e: CloudFailure) {
             if (e.reason != "Войдите заново") throw e
             refresh()
-            raw(path, method, body, access)
+            raw(path, method, body, access, stream)
         }
     }
 
