@@ -22,14 +22,16 @@ internal fun Dictation(vm: AmadeusViewModel, state: AppState) {
         if (!granted) notice("Разреши доступ к микрофону для диктовки")
         else if (session == state.session?.id) listening = true
     }
-    TextButton({
+    IconButton({
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
             notice("Нужен Android 12 или новее с локальным распознаванием речи. Облачная диктовка отключена.")
         } else {
             session = state.session?.id
             permission.launch(Manifest.permission.RECORD_AUDIO)
         }
-    }, enabled = !state.busy && !state.switching && !listening) { Text("Диктовка") }
+    }, enabled = !state.busy && !state.switching && !listening) {
+        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_mic), "Диктовка")
+    }
     if (listening) LocalSpeech { result, error ->
         listening = false
         if (error != null) notice(error)
