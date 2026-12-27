@@ -111,6 +111,7 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                         TextButton({ expanded = !expanded }) { Text(if (expanded) "Скрыть действия" else "Действия агента ▾") }
                         if (expanded) Text(journal, style = MaterialTheme.typography.bodySmall)
                     }
+                    if (turn.status != RunStatus.running) Receipts(context, owner).summary(listOf(turn)).takeIf { it.isNotEmpty() }?.let { Text(it) }
                     if (turn.answer.isNotEmpty()) Answer(turn.answer, renderer)
                     when (turn.status) {
                         RunStatus.running -> LinearProgressIndicator(Modifier.fillMaxWidth())

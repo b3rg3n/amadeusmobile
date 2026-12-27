@@ -19,7 +19,10 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
     val draft = state.session?.draft.orEmpty()
     Text("${stringResource(R.string.agent)} · В контексте: ${state.turns.count { it.status == RunStatus.done }}", color = MaterialTheme.colorScheme.primary,
         style = MaterialTheme.typography.labelLarge)
-    MemoryButton(model, state, compact = true)
+    Row {
+        MemoryButton(model, state, compact = true)
+        if (active != null && active.provider in supported) Money(model, active, state)
+    }
     if (state.switching && model.owner.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.turns.isEmpty()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

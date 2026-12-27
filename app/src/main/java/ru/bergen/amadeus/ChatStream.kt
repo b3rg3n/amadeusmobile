@@ -49,7 +49,7 @@ internal fun oneShotJson(json: JSONObject): RequestBody {
 }
 
 // One instance per user action. Stop also works before the HTTP call is ready.
-internal class ChatStream {
+internal class ChatStream(private val receipts: Receipts) {
     @Volatile private var call: Call? = null
     @Volatile var stopped = false
         private set
@@ -99,6 +99,7 @@ internal class ChatStream {
                 if (event.isNotEmpty()) {
                     val chunk = JSONObject(event)
                     if (!chunk.isNull("error")) throw Notice(R.string.request_failed)
+                    if (chunk.has("usage") || result.answer.isEmpty()) receipts.link(turn.runId, profile, chunk)
                     chunk.optJSONObject("usage")?.let {
                         result = result.copy(inputTokens = it.optLong("prompt_tokens", -1).takeIf { n -> n >= 0 } ?: result.inputTokens,
                             outputTokens = it.optLong("completion_tokens", -1).takeIf { n -> n >= 0 } ?: result.outputTokens)

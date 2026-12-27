@@ -350,6 +350,8 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         resetSuggestions()
     }
 
+    internal val receipts by lazy { Receipts(getApplication<Application>(), owner) }
+
     fun send(profile: Profile) {
         val before = state.value
         val session = before.session ?: return
@@ -360,7 +362,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
             providerId = profile.id, modelId = profile.model, prompt = prompt)
         val sent = session.withTurn(turn).copy(draft = "")
         if (proposals.value[session.id]?.failed == true) dismissProposal(session.id)
-        val request = ChatStream()
+        val request = ChatStream(receipts)
         stream = request
         mutableState.update { it.copy(busy = true, starting = true, notice = null) }
         viewModelScope.launch {
@@ -427,7 +429,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                     if (service.isNotEmpty() && (!directory.loaded || directory.rows.count { it.service == service } > 1)) null
                     else {
                         val bg = directory.find(service)?.background
-                        FactAnalysis(if (bg == null) profile else profile.copy(model = bg), token, message, snapshot.facts)
+                        FactAnalysis(if (bg == null) profile else profile.copy(model = bg), token, message, snapshot.facts, receipts, initial.runId)
                     }
                 }
                 catch (_: Exception) { null } // Optional analysis must not invalidate a completed turn.
