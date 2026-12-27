@@ -61,7 +61,26 @@ internal class MemorySettings(context: Context, private val owner: String) {
         return read(facts, prompt, "Загружено")
     }
 
-    fun load(api: CloudApi) = decode(profile(api))
+    fun load(api: CloudApi, avatar: (android.graphics.Bitmap?) -> Unit): AccountMemory {
+        val data = profile(api)
+        val memory = decode(data)
+        if (data.optString("avatar") != "/api/v1/media/avatar") avatar(null)
+        else try {
+            // Desktop canvas: fixed-size, unpremultiplied RGBA, not an encoded PNG.
+            val pixels = JSONObject(api.call("/media/avatar")).getString("pixels")
+            require(pixels.length == 87384)
+            val bytes = android.util.Base64.decode(pixels, android.util.Base64.NO_WRAP)
+            require(bytes.size == 128 * 128 * 4)
+            fun channel(i: Int) = bytes[i].toInt() and 255
+            val colors = IntArray(128 * 128) { index ->
+                val i = index * 4
+                android.graphics.Color.argb(channel(i + 3), channel(i), channel(i + 1), channel(i + 2))
+            }
+            avatar(android.graphics.Bitmap.createBitmap(colors, 128, 128, android.graphics.Bitmap.Config.ARGB_8888))
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { /* Keep the last photo if only media is unavailable. */ }
+        return memory
+    }
 
     fun applyEdit(api: CloudApi, edit: FactEdit, key: String, value: String): AccountMemory {
         // PUT replaces the whole profile. Merge into a fresh snapshot, not the UI copy.

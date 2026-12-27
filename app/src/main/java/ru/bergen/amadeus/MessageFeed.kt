@@ -150,7 +150,7 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChatPanel(Modifier.fillMaxWidth(), user = true) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Speaker(name)
+                            Speaker(name, avatar = vm.avatar.collectAsState().value)
                             SelectionContainer { Text(turn.prompt.ifEmpty { "Вложение" }) }
                             remember(owner, turn.runId, switching) { Attachments(context, owner).list(turn.runId) }.forEach { ExportAttachment(vm, it) }
                             if (turn.status != RunStatus.running) BranchActions(vm, turn, profile)

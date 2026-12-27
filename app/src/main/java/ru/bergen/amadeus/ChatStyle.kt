@@ -44,15 +44,17 @@ internal fun ChatPanel(modifier: Modifier = Modifier, user: Boolean = false,
 }
 
 @Composable
-internal fun Speaker(name: String, model: String? = null) {
-    val look = LocalLook.current
+internal fun Speaker(name: String, model: String? = null, avatar: android.graphics.Bitmap? = null) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(26.dp).background(if (model == null) colors.surface else look.accent, CircleShape),
-            contentAlignment = Alignment.Center) {
-            Text(name.take(1).uppercase(), style = MaterialTheme.typography.labelLarge,
-                color = if (model == null) colors.onSurface else look.foreground)
+        val photo = Modifier.size(28.dp).clip(CircleShape)
+        when {
+            model != null -> Image(androidx.compose.ui.res.painterResource(R.drawable.kurisu), null, photo)
+            avatar != null -> Image(avatar.asImageBitmap(), null, photo)
+            else -> Box(photo.background(colors.surface), contentAlignment = Alignment.Center) {
+                Text(name.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+            }
         }
         Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!model.isNullOrBlank() && model != name) {

@@ -62,9 +62,11 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         memoryState.value = settings.save(memory.value, enabled, prompt, excluded)
     }
 
+    internal val avatar = MutableStateFlow<android.graphics.Bitmap?>(null)
+
     private fun loadMemory(): String {
         memoryState.value = try {
-            settings.load(api)
+            settings.load(api) { avatar.value = it }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { settings.read(status = when (e) {
             is CloudFailure -> e.reason
@@ -271,6 +273,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                         }
                     } finally { mutableState.update { it.copy(switching = false, syncing = false) } }
                 } else {
+                    avatar.value = null
                     memoryState.value = AccountMemory()
                     (getApplication<Application>() as AmadeusApplication).epoch.update { it + 1 }
                 }
