@@ -30,8 +30,13 @@ internal fun ChatModel(state: AppState, registry: Registry, vm: ConnectionsViewM
         session.providerId != null -> stringResource(R.string.missing_profile)
         else -> stringResource(R.string.chat_model)
     }
-    TextButton(onClick = { show = true }, enabled = !state.busy && !state.switching && !state.loadingPhoto) {
-        Text("$label ▾", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val enabled = !state.busy && !state.switching && !state.loadingPhoto
+    Column(Modifier.fillMaxWidth().clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) {
+        show = true
+    }.padding(vertical = 3.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+        Text(session.title, maxLines = 1, style = MaterialTheme.typography.titleMedium, overflow = TextOverflow.Ellipsis)
+        Text("$label ▾", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .6f))
     }
     if (!show) return
     val catalogs by vm.models.collectAsStateWithLifecycle()

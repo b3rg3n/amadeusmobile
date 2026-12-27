@@ -36,20 +36,38 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
         }
     }
     val look = LocalLook.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val canSend = !state.switching && !active?.model.isNullOrBlank() && !state.loadingPhoto &&
+        (draft.isNotBlank() || state.photo != null)
     ChatPanel(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(6.dp)) {
-            OutlinedTextField(value = draft, onValueChange = model::editDraft, readOnly = state.starting || (state.switching && !state.syncing),
-                modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.message)) },
-                shape = MaterialTheme.shapes.extraLarge, maxLines = 4)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AttachmentButton(model, state)
-                Dictation(model, state)
-                Spacer(Modifier.weight(1f))
-                if (state.busy) Button(onClick = model::stop) { Text(stringResource(R.string.stop)) }
-                else Button(colors = ButtonDefaults.buttonColors(containerColor = look.accent, contentColor = look.foreground), onClick = { active?.let(model::send) }, enabled = !state.switching && !active?.model.isNullOrBlank() &&
-                    !state.loadingPhoto && (draft.isNotBlank() || state.photo != null)) {
-                    Text(stringResource(R.string.send))
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            AttachmentButton(model, state)
+            Dictation(model, state)
+            val colors = MaterialTheme.colorScheme
+            androidx.compose.foundation.text.BasicTextField(
+                value = draft, onValueChange = model::editDraft, maxLines = 4,
+                readOnly = state.starting || (state.switching && !state.syncing),
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 10.dp),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(look.accent),
+                decorationBox = { field ->
+                    Box {
+                        if (draft.isEmpty()) Text(stringResource(R.string.message), color = colors.onSurfaceVariant,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        field()
+                    }
+                })
+            FilledIconButton(onClick = {
+                if (state.busy) model.stop() else active?.let {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    model.send(it)
                 }
+            }, enabled = state.busy || canSend, colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = look.accent, contentColor = look.foreground)) {
+                val description = stringResource(if (state.busy) R.string.stop else R.string.send)
+                Icon(androidx.compose.ui.res.painterResource(if (state.busy) R.drawable.ic_stop else R.drawable.ic_enter), description)
             }
         }
     }

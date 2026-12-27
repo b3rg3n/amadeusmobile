@@ -66,8 +66,6 @@ fun ChatScreen(session: ChatSession, registry: Registry, connections: Connection
                 verticalAlignment = Alignment.CenterVertically) {
                 HeaderIcon(stringResource(R.string.history), true, openHistory)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(session.title, maxLines = 1, style = MaterialTheme.typography.titleMedium,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     androidx.compose.runtime.key(session.id) {
                         ChatModel(state, registry, connections, model, model::choose, configure)
                     }
