@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: AmadeusViewModel) {
+    val document = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { it?.let(model::attach) }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(model::attach) }
     val draft = state.session?.draft.orEmpty()
     Text("${stringResource(R.string.agent)} · В контексте: ${state.turns.count { it.status == RunStatus.done }}", color = MaterialTheme.colorScheme.primary,
@@ -34,13 +35,14 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
     }
     state.notice?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
     if (state.loadingPhoto) LinearProgressIndicator(Modifier.fillMaxWidth())
-    state.photo?.let {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(it.preview.asImageBitmap(), stringResource(R.string.photo), Modifier.size(64.dp))
-            Text(stringResource(R.string.vision_note), Modifier.weight(1f).padding(8.dp),
-                style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { model.attach(null) }, enabled = !state.busy) {
-                Text(stringResource(R.string.detach))
+    state.photo?.let { pack ->
+        androidx.compose.foundation.lazy.LazyRow {
+            items(pack.parts.size) { i ->
+                val part = pack.parts[i]
+                TextButton({ model.detach(i) }, enabled = !state.busy && !state.loadingPhoto) {
+                    part.preview?.let { Image(it.asImageBitmap(), null, Modifier.size(44.dp)) }
+                    Text("${part.name.take(24)} · ${part.bytes.size / 1024} КБ ×")
+                }
             }
         }
     }
@@ -50,6 +52,8 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
             enabled = !state.switching && !state.busy && !state.loadingPhoto) { Text(stringResource(R.string.photo)) }
+        TextButton({ document.launch(arrayOf("application/pdf", "image/*", "text/*", "application/json")) },
+            enabled = !state.busy && !state.switching && !state.loadingPhoto) { Text("Файл") }
         if (state.busy) Button(onClick = model::stop) { Text(stringResource(R.string.stop)) }
         else Button(onClick = { active?.let(model::send) }, enabled = !state.switching && !active?.model.isNullOrBlank() &&
             !state.loadingPhoto && (draft.isNotBlank() || state.photo != null)) {

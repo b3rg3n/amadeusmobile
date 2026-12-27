@@ -30,7 +30,7 @@ private fun requestBody(turn: Turn, history: List<Turn>, photo: Photo?, memory: 
     if (photo == null) add("user", text) else {
         add("user", JSONArray()
             .put(JSONObject().put("type", "text").put("text", text))
-            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", photo.dataUrl))))
+            .apply { photo.parts.forEach { put(it.content()) } })
     }
     val json = JSONObject().put("model", turn.modelId).put("messages", messages)
         .put("stream", true).put("stream_options", JSONObject().put("include_usage", true))

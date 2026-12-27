@@ -178,13 +178,23 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     private val connections = ConnectionStore(application, (application as AmadeusApplication).api.owner)
     private var stream: ChatStream? = null
 
+    internal val files by lazy { Attachments(getApplication<Application>(), owner) }
+
+    fun detach(index: Int) {
+        if (state.value.busy || state.value.loadingPhoto) return
+        mutableState.update { s -> s.copy(photo = s.photo?.parts?.filterIndexed { i, _ -> i != index }?.takeIf { it.isNotEmpty() }?.let(::Photo)) }
+    }
+
     fun attach(uri: android.net.Uri?) {
         if (state.value.switching || state.value.loadingPhoto || state.value.busy) return
-        mutableState.update { it.copy(photo = null, notice = null, loadingPhoto = uri != null) }
+        mutableState.update { it.copy(photo = it.photo.takeIf { uri != null }, notice = null, loadingPhoto = uri != null) }
         if (uri == null) return
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val photo = getApplication<Application>().contentResolver.readPhoto(uri)
+                val parts = state.value.photo?.parts.orEmpty()
+                require(parts.size < 6)
+                val photo = Photo(parts + getApplication<Application>().contentResolver.readPart(uri))
+                require(photo.parts.sumOf { it.bytes.size } <= FILE_LIMIT)
                 mutableState.update { it.copy(photo = photo, loadingPhoto = false) }
             } catch (_: Exception) {
                 mutableState.update { it.copy(notice = R.string.photo_error, loadingPhoto = false) }
@@ -291,7 +301,9 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         val target = checkNotNull(session(id))
         if (owner.isNotEmpty()) getApplication<Application>().getSharedPreferences("sync-$owner", 0)
             .edit().putBoolean("hidden:${target.syncKey ?: id}", true).apply()
+        val runs = history(id)
         remove(target)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runs.forEach { files.forget(it.runId) } }
         viewModelScope.launch { dismissProposal(id) }
         active.id
     }
@@ -371,6 +383,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                 val started = kotlinx.coroutines.CompletableDeferred<Boolean>()
                 drafts.send {
                     try {
+                        before.photo?.let { pack -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { files.save(turn.runId, pack) } }
                         repository.dao.begin(turn, sent)
                         started.complete(true)
                     } finally {

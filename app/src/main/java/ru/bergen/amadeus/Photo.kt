@@ -9,10 +9,10 @@ import android.net.Uri
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 
-data class Photo(val preview: Bitmap, internal val dataUrl: String)
+class Photo internal constructor(internal val parts: List<Part>)
 
 // Decode at a bounded resolution, normalize orientation and discard camera metadata.
-internal fun ContentResolver.readPhoto(uri: Uri): Photo {
+internal fun ContentResolver.readPhoto(uri: Uri): Part {
     require(uri.scheme == ContentResolver.SCHEME_CONTENT)
     fun stream() = checkNotNull(openInputStream(uri))
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -35,5 +35,5 @@ internal fun ContentResolver.readPhoto(uri: Uri): Photo {
     val scale = 240f / maxOf(bitmap.width, bitmap.height)
     val preview = Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
         (bitmap.height * scale).toInt().coerceAtLeast(1), true)
-    return Photo(preview, "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+    return Part("photo.jpg", "image/jpeg", bytes.toByteArray(), preview)
 }
