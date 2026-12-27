@@ -23,6 +23,7 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
     MemoryButton(model, state, compact = true)
     Row {
         ToolsButton(model, state)
+        Dictation(model, state)
         if (active != null && active.provider in supported) Money(model, active, state)
     }
     if (state.switching && model.owner.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
