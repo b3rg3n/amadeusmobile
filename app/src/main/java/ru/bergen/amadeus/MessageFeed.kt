@@ -119,8 +119,8 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
             }).build()
     }
     val avatar by vm.avatar.collectAsState()
-    val cloud by vm.cloud.collectAsState()
-    val name = cloud.email.substringBefore('@').ifBlank { "Вы" }
+    val profileName by vm.profileName.collectAsState()
+    val name = profileName.ifBlank { "Вы" }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // Anchor the viewport at the top, even when one answer spans many screens.

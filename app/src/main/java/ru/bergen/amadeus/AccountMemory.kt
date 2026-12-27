@@ -61,9 +61,10 @@ internal class MemorySettings(context: Context, private val owner: String) {
         return read(facts, prompt, "Загружено")
     }
 
-    fun load(api: CloudApi, avatar: (android.graphics.Bitmap?) -> Unit): AccountMemory {
+    fun load(api: CloudApi, onName: (String) -> Unit, avatar: (android.graphics.Bitmap?) -> Unit): AccountMemory {
         val data = profile(api)
         val memory = decode(data)
+        onName(if (data.isNull("name")) "" else data.getString("name").trim())
         if (data.optString("avatar") != "/api/v1/media/avatar") avatar(null)
         else try {
             // Desktop canvas: fixed-size, unpremultiplied RGBA, not an encoded PNG.
