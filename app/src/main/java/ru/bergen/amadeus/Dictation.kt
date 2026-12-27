@@ -1,11 +1,11 @@
 package ru.bergen.amadeus
 
-import android.app.Activity
-import android.content.Intent
-import android.speech.RecognizerIntent
+import android.Manifest
+import android.os.Build
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,29 +16,25 @@ internal fun Dictation(vm: AmadeusViewModel, state: AppState) {
     val context = LocalContext.current
     var session by rememberSaveable { mutableStateOf<String?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
-    var confirm by remember { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
-            if (text.isEmpty()) Toast.makeText(context, "Не удалось распознать речь", Toast.LENGTH_SHORT).show()
-        }
+    var listening by remember { mutableStateOf(false) }
+    fun notice(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (!granted) notice("Разреши доступ к микрофону для диктовки")
+        else if (session == state.session?.id) listening = true
     }
-    TextButton({ confirm = true }, enabled = !state.busy && !state.switching) { Text("Диктовка") }
-    if (confirm) AlertDialog({ confirm = false }, text = {
-        Text("Открыть системное распознавание речи? Сервис Android может передавать звук в сеть. Текст можно проверить до отправки.")
-    }, confirmButton = { TextButton({
-        confirm = false
-        session = state.session?.id
-        try {
-            launcher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            })
-        } catch (_: RuntimeException) {
-            Toast.makeText(context, "Системная диктовка недоступна", Toast.LENGTH_LONG).show()
+    TextButton({
+        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            notice("Нужен Android 12 или новее с локальным распознаванием речи. Облачная диктовка отключена.")
+        } else {
+            session = state.session?.id
+            permission.launch(Manifest.permission.RECORD_AUDIO)
         }
-    }) { Text("Начать") } }, dismissButton = { TextButton({ confirm = false }) { Text("Отмена") } })
+    }, enabled = !state.busy && !state.switching && !listening) { Text("Диктовка") }
+    if (listening) LocalSpeech { result, error ->
+        listening = false
+        if (error != null) notice(error)
+        if (result != null) text = result
+    }
     if (text.isNotEmpty()) AlertDialog({ text = "" }, text = {
         OutlinedTextField(text, { text = it }, maxLines = 8)
     }, confirmButton = { TextButton({
