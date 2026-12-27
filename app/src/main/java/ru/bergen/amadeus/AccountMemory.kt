@@ -94,7 +94,8 @@ internal class MemorySettings(context: Context, private val owner: String) {
 }
 
 internal class FactEdit(val snapshot: Map<String, String>, val original: String? = null,
-                        val delete: Boolean = false, val clear: Boolean = false) {
+                        val delete: Boolean = false, val clear: Boolean = false,
+                        val proposedName: String? = null, val proposedValue: String? = null) {
     val error = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val saved = kotlinx.coroutines.flow.MutableStateFlow(false)
 }

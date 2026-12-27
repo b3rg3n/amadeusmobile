@@ -52,6 +52,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                                  prompt: Boolean = memory.value.usePrompt,
                                  excluded: Set<String> = memory.value.excluded) {
         if (owner.isEmpty() || owner != api.owner || state.value.switching || state.value.busy) return
+        if (!enabled) resetSuggestions() else excluded.forEach(::dismissProposal)
         memoryState.value = settings.save(memory.value, enabled, prompt, excluded)
     }
 
@@ -74,6 +75,10 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         try {
             memoryState.value = settings.applyEdit(this, edit, key, value)
             edit.saved.value = true
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                if (edit.clear) resetSuggestions()
+                else proposals.value.values.filter { it.edit === edit }.forEach { dismissProposal(it.chat) }
+            }
             "Общая память обновлена"
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -277,6 +282,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         if (owner.isNotEmpty()) getApplication<Application>().getSharedPreferences("sync-$owner", 0)
             .edit().putBoolean("hidden:${target.syncKey ?: id}", true).apply()
         remove(target)
+        viewModelScope.launch { dismissProposal(id) }
         active.id
     }
 
@@ -288,7 +294,51 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stop() { stream?.stop() }
-    override fun onCleared() = stop()
+    private val smart = MutableStateFlow(owner.isNotEmpty() && syncSettings.getBoolean("suggestFacts", false))
+    internal val smartMemory = smart.asStateFlow()
+    internal class Proposal(val chat: String, val edit: FactEdit? = null, val failed: Boolean = false)
+    private val proposals = MutableStateFlow<Map<String, Proposal>>(emptyMap())
+    internal val suggestions = proposals.asStateFlow()
+    private val analyses = mutableMapOf<String, FactAnalysis>()
+
+    internal fun dismissProposal(id: String) {
+        analyses.remove(id)?.cancel()
+        proposals.update { it - id }
+    }
+
+    private fun resetSuggestions() {
+        analyses.values.forEach { it.cancel() }
+        analyses.clear()
+        proposals.value = emptyMap()
+    }
+
+    internal fun setSmartMemory(enabled: Boolean) {
+        if (owner.isEmpty() || api.owner != owner || state.value.busy || state.value.switching) return
+        syncSettings.edit().putBoolean("suggestFacts", enabled).apply()
+        smart.value = enabled
+        if (!enabled) resetSuggestions()
+    }
+
+    private fun analyze(id: String, request: FactAnalysis) {
+        if (owner != api.owner || !smart.value || id in proposals.value) return
+        analyses[id] = request
+        proposals.update { it + (id to Proposal(id)) }
+        viewModelScope.launch {
+            val result = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { request.execute() }
+                    ?.let { Proposal(id, it) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { Proposal(id, failed = true) }
+            if (analyses[id] !== request) return@launch
+            analyses.remove(id)
+            proposals.update { if (result == null || owner != api.owner) it - id else it + (id to result) }
+        }
+    }
+
+    override fun onCleared() {
+        stop()
+        resetSuggestions()
+    }
 
     fun send(profile: Profile) {
         val before = state.value
@@ -299,6 +349,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         val turn = Turn(sessionId = session.id, position = (before.turns.lastOrNull()?.position ?: -1) + 1,
             providerId = profile.id, modelId = profile.model, prompt = prompt)
         val sent = session.withTurn(turn).copy(draft = "")
+        if (proposals.value[session.id]?.failed == true) dismissProposal(session.id)
         val request = ChatStream()
         stream = request
         mutableState.update { it.copy(busy = true, starting = true, notice = null) }
@@ -320,9 +371,10 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                         ProviderPreferences(sent.id, profile.id, profile.model, "agent", null),
                     turns = before.turns + turn,
                     photo = null, starting = false) }
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val analysis = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     generate(request, profile, before, turn)
                 }
+                if (analysis != null && !request.stopped) analyze(session.id, analysis)
                 requestSync()
             } finally {
                 stream = null
@@ -331,7 +383,8 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private suspend fun generate(request: ChatStream, profile: Profile, before: AppState, initial: Turn) {
+    private suspend fun generate(request: ChatStream, profile: Profile, before: AppState, initial: Turn): FactAnalysis? {
+        var analysis: FactAnalysis? = null
         var latest = initial
         fun display() = mutableState.update { it.copy(turns = before.turns + latest) }
         var lastSave = 0L
@@ -352,6 +405,15 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
                     lastSave = now
                 }
             }
+            val snapshot = memory.value
+            val message = before.session?.draft.orEmpty()
+            val id = initial.sessionId
+            if (latest.status == RunStatus.done && smart.value && snapshot.enabled &&
+                snapshot.status == "Загружено" && id !in snapshot.excluded && id !in proposals.value &&
+                message.isNotBlank() && message.length <= 4096) {
+                analysis = try { FactAnalysis(profile, token, message, snapshot.facts) }
+                catch (_: Exception) { null } // Optional analysis must not invalidate a completed turn.
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -370,6 +432,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
             display()
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { persist { repository.dao.update(latest) } }
         }
+        return analysis
     }
 
     fun editDraft(text: String) {

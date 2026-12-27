@@ -22,6 +22,26 @@ internal fun MemoryButton(vm: AmadeusViewModel, state: AppState, compact: Boolea
     Text("$label ▾", color = MaterialTheme.colorScheme.primary,
         style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
         modifier = Modifier.clickable { show = true }.padding(vertical = if (compact) 4.dp else 12.dp))
+    val smart by vm.smartMemory.collectAsStateWithLifecycle()
+    if (compact && smart && memory.enabled && id !in memory.excluded) {
+        val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+        suggestions[id]?.let { proposal ->
+            val edit = proposal.edit
+            var reviewing by remember(proposal) { mutableStateOf(false) }
+            val editable = ready && !state.loadingPhoto && state.photo == null && memory.status == "Загружено"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(when {
+                    proposal.failed -> "Не удалось проверить сообщение для памяти"
+                    edit == null -> "Проверяю сообщение для памяти…"
+                    edit.original == null -> "Запомнить: ${edit.proposedName}?"
+                    else -> "Обновить: ${edit.original}?"
+                }, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.labelLarge)
+                if (edit != null) TextButton({ reviewing = true }, enabled = editable) { Text("Проверить") }
+                TextButton({ vm.dismissProposal(id) }) { Text(if (edit == null) "Закрыть" else "Отклонить") }
+            }
+            if (reviewing && edit != null) FactDialog(edit, editable, vm) { reviewing = false }
+        }
+    }
     if (!show) return
     AlertDialog(onDismissRequest = { show = false }, title = { Text("Общая память") },
         confirmButton = { TextButton({ show = false }) { Text("Готово") } },
@@ -31,7 +51,9 @@ internal fun MemoryButton(vm: AmadeusViewModel, state: AppState, compact: Boolea
                 Text("Включённые данные будут отправляться выбранному провайдеру с каждым сообщением во всех чатах этого аккаунта на телефоне. Настройки ПК не меняются.")
                 Toggle("Все факты", memory.enabled, ready) { vm.configureMemory(enabled = it) }
                 Toggle("Системный промпт", memory.usePrompt, ready) { vm.configureMemory(prompt = it) }
-                Toggle("Отключить оба в этом чате", id in memory.excluded, ready) {
+                Toggle("Предлагать запомнить", smart, ready && (memory.enabled || smart)) { vm.setSmartMemory(it) }
+                Text("При включённых фактах после ответа та же модель получит отдельный, возможно платный запрос: текст вашего сообщения (до 4096 символов) и названия фактов, без фото. Пока есть предложение в чате, новых запросов для памяти не будет. Сохранение только с подтверждением.", style = MaterialTheme.typography.bodySmall)
+                Toggle("Отключить профиль в этом чате", id in memory.excluded, ready) {
                     vm.configureMemory(excluded = if (it) memory.excluded + id else memory.excluded - id)
                 }
                 OutlinedButton(vm::refreshMemory, enabled = ready && !state.loadingPhoto && state.photo == null) {
@@ -77,8 +99,8 @@ internal fun MemoryButton(vm: AmadeusViewModel, state: AppState, compact: Boolea
 @Composable
 private fun FactDialog(edit: FactEdit, ready: Boolean, vm: AmadeusViewModel, close: () -> Unit) {
     val old = edit.original
-    var name by remember(edit) { mutableStateOf(old.orEmpty()) }
-    var value by remember(edit) { mutableStateOf(edit.snapshot[old].orEmpty()) }
+    var name by remember(edit) { mutableStateOf(edit.proposedName ?: old.orEmpty()) }
+    var value by remember(edit) { mutableStateOf(edit.proposedValue ?: edit.snapshot[old].orEmpty()) }
     val saved by edit.saved.collectAsStateWithLifecycle()
     val error by edit.error.collectAsStateWithLifecycle()
     LaunchedEffect(saved) { if (saved) close() }
@@ -101,6 +123,10 @@ private fun FactDialog(edit: FactEdit, ready: Boolean, vm: AmadeusViewModel, clo
                     edit.clear -> Text("Из аккаунта будут удалены все факты (${edit.snapshot.size}), включая скрытые поиском. Отменить это нельзя. Промпт и чаты останутся.")
                     edit.delete -> Text("Факт «$old» будет удалён из аккаунта на всех устройствах.\n\n$value")
                     else -> {
+                        if (edit.proposedName != null) {
+                            Text("Предложение модели. Проверьте перед сохранением в общую память аккаунта.")
+                            if (old != null) Text("Будет заменён факт «$old»: ${edit.snapshot[old]}")
+                        }
                         OutlinedTextField(name, { name = it }, enabled = ready, singleLine = true,
                             label = { Text("Название") }, isError = duplicate || key.length > 256,
                             supportingText = { Text(if (duplicate) "Название уже занято" else "${key.length}/256") })

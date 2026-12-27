@@ -34,6 +34,10 @@ private fun requestBody(turn: Turn, history: List<Turn>, photo: Photo?, memory: 
     }
     val json = JSONObject().put("model", turn.modelId).put("messages", messages)
         .put("stream", true).put("stream_options", JSONObject().put("include_usage", true))
+    return oneShotJson(json)
+}
+
+internal fun oneShotJson(json: JSONObject): RequestBody {
     val payload = json.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
     // Also forbid replay on HTTP follow-ups such as 503 with Retry-After: 0.
     return object : RequestBody() {
