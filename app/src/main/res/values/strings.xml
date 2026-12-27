@@ -68,4 +68,6 @@
     <string name="missing_profile">Подключение недоступно. Выберите модель.</string>
     <string name="chat_model">Модель диалога</string>
     <string name="models_list">Модели</string>
+    <string name="tools_limit">Лимит: 3 шага, один инструмент за шаг.</string>
+    <string name="tools_error">Провайдер отклонил запрос. Проверьте поддержку инструментов.</string>
 </resources>

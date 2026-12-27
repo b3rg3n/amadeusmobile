@@ -176,6 +176,8 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val connections = ConnectionStore(application, (application as AmadeusApplication).api.owner)
+    internal val tools = MutableStateFlow(false)
+    internal val agent by lazy { Agent(getApplication<Application>(), owner, api) }
     private var stream: ChatStream? = null
 
     internal val files by lazy { Attachments(getApplication<Application>(), owner) }
@@ -207,6 +209,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         val before = state.value
         val active = before.session ?: return
         if (before.switching || before.busy || before.loadingPhoto) return
+        tools.value = false
         mutableState.update { it.copy(switching = true) }
         drafts.trySend {
             try {
@@ -374,7 +377,8 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
             providerId = profile.id, modelId = profile.model, prompt = prompt)
         val sent = session.withTurn(turn).copy(draft = "")
         if (proposals.value[session.id]?.failed == true) dismissProposal(session.id)
-        val request = ChatStream(receipts)
+        val request = ChatStream(receipts, if (tools.value) agent else null)
+        tools.value = false
         stream = request
         mutableState.update { it.copy(busy = true, starting = true, notice = null) }
         viewModelScope.launch {

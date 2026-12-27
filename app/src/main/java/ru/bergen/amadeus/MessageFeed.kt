@@ -103,7 +103,8 @@ internal fun ColumnScope.MessageFeed(turns: List<Turn>, owner: String, switching
                     Text(turn.modelId.ifBlank { "Amadeus" }, style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary)
                     remember(owner, turn.runId, switching) { Attachments(context, owner).list(turn.runId) }.forEach { Text("📎 ${it.getString("name")}") }
-                    val journal = remember(turn.runId, owner, switching) {
+                    val journal = remember(turn.runId, owner, switching, turn.status) {
+                        context.getSharedPreferences("actions-$owner", 0).getString(turn.runId, null) ?:
                         if (owner.isBlank()) null else context.getSharedPreferences("sync-$owner", 0)
                             .getString("events:${turn.runId}", null)
                     }

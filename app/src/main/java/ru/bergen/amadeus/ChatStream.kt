@@ -14,7 +14,7 @@ private val client = OkHttpClient.Builder()
     .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
     .readTimeout(120, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build()
 
-private fun requestBody(turn: Turn, history: List<Turn>, photo: Photo?, memory: AccountMemory): RequestBody {
+private fun requestBody(turn: Turn, history: List<Turn>, photo: Photo?, memory: AccountMemory): JSONObject {
     val messages = JSONArray()
     fun add(role: String, content: Any) {
         messages.put(JSONObject().put("role", role).put("content", content))
@@ -34,7 +34,7 @@ private fun requestBody(turn: Turn, history: List<Turn>, photo: Photo?, memory: 
     }
     val json = JSONObject().put("model", turn.modelId).put("messages", messages)
         .put("stream", true).put("stream_options", JSONObject().put("include_usage", true))
-    return oneShotJson(json)
+    return json
 }
 
 internal fun oneShotJson(json: JSONObject): RequestBody {
@@ -49,12 +49,19 @@ internal fun oneShotJson(json: JSONObject): RequestBody {
 }
 
 // One instance per user action. Stop also works before the HTTP call is ready.
-internal class ChatStream(private val receipts: Receipts) {
+internal class ChatStream(private val receipts: Receipts, private val agent: Agent?) {
     @Volatile private var call: Call? = null
     @Volatile var stopped = false
         private set
 
+    fun track(next: Call): Call {
+        call = next
+        if (stopped) next.cancel()
+        return next
+    }
+
     fun stop() {
+        agent?.permission?.value?.answer?.complete(false)
         stopped = true
         call?.cancel()
     }
@@ -62,10 +69,12 @@ internal class ChatStream(private val receipts: Receipts) {
     suspend fun run(profile: Profile, token: String, turn: Turn, history: List<Turn>, photo: Photo?,
                     memory: AccountMemory, progress: suspend (Turn) -> Unit): Turn {
         profile.validate()
+        val json = requestBody(turn, history, photo, memory)
+        if (agent != null) return agent.run(this, profile, token, turn, photo, json, receipts, progress)
         val request = Request.Builder().url("${profile.base}/chat/completions")
             .header("Accept", "text/event-stream")
             .apply { if (token.isNotEmpty()) header("Authorization", "Bearer $token") }
-            .post(requestBody(turn, history, photo, memory)).build()
+            .post(oneShotJson(json)).build()
         val pending = client.newCall(request)
         call = pending
         coroutineContext.ensureActive()

@@ -15,15 +15,17 @@ private val billing = OkHttpClient.Builder().followRedirects(false).followSslRed
 
 internal class Receipts(context: android.content.Context, owner: String) {
     private val prefs = context.getSharedPreferences("receipts-$owner", 0)
-    fun link(run: String, p: Profile, chunk: JSONObject, background: Boolean = false) {
+    fun link(run: String, p: Profile, chunk: JSONObject, background: Boolean = false, step: Int = 0) {
         val id = chunk.opt("id") as? String ?: return
         if (p.provider !in supported || id.length !in 1..160) return
         val key = "${p.id}:$id"
-        prefs.edit().putString("run:$run:$background", key).apply {
+        prefs.edit().putString("run:$run:$background" + (if (step == 0) "" else ":$step"), key).apply {
             chunk.optJSONObject("usage")?.optString("cost_rub")?.toBigDecimalOrNull()?.let { putString(key, it.toPlainString()) }
         }.apply()
     }
-    private fun cost(run: String, bg: Boolean) = prefs.getString("run:$run:$bg", null)?.let { prefs.getString(it, null)?.toBigDecimalOrNull() }
+    private fun cost(run: String, bg: Boolean) = (0..3).mapNotNull { n ->
+        prefs.getString("run:$run:$bg" + (if (n == 0) "" else ":$n"), null)
+    }.distinct().mapNotNull { prefs.getString(it, null)?.toBigDecimalOrNull() }.reduceOrNull(BigDecimal::add)
     fun summary(turns: List<Turn>) = listOf(false, true).mapNotNull { bg ->
         val values = turns.mapNotNull { cost(it.runId, bg) }
         if (values.isEmpty()) null else (if (bg) "Память" else "Ответы") + " (${values.size}): ${values.sumOf { it }.toPlainString()} ₽"
