@@ -187,21 +187,27 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         mutableState.update { s -> s.copy(photo = s.photo?.parts?.filterIndexed { i, _ -> i != index }?.takeIf { it.isNotEmpty() }?.let(::Photo)) }
     }
 
-    fun attach(uri: android.net.Uri?) {
-        if (state.value.switching || state.value.loadingPhoto || state.value.busy) return
-        mutableState.update { it.copy(photo = it.photo.takeIf { uri != null }, notice = null, loadingPhoto = uri != null) }
-        if (uri == null) return
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+    fun attach(uri: android.net.Uri, chat: String? = state.value.session?.id, capture: java.io.File? = null) {
+        // Returning from the camera or picker can start a foreground sync first.
+        viewModelScope.launch {
+            val current = state.first { !it.syncing }
+            if (chat == null || current.session?.id != chat || current.switching || current.loadingPhoto || current.busy) {
+                mutableState.update { it.copy(notice = R.string.photo_error) }
+                return@launch
+            }
+            mutableState.update { it.copy(notice = null, loadingPhoto = true) }
             try {
                 val parts = state.value.photo?.parts.orEmpty()
                 require(parts.size < 6)
-                val photo = Photo(parts + getApplication<Application>().contentResolver.readPart(uri))
+                val photo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    Photo(parts + getApplication<Application>().contentResolver.readPart(uri))
+                }
                 require(photo.parts.sumOf { it.bytes.size } <= FILE_LIMIT)
                 mutableState.update { it.copy(photo = photo, loadingPhoto = false) }
             } catch (_: Exception) {
                 mutableState.update { it.copy(notice = R.string.photo_error, loadingPhoto = false) }
             }
-        }
+        }.invokeOnCompletion { capture?.delete() }
     }
 
     // Serialize navigation, metadata changes and send behind pending draft writes.
