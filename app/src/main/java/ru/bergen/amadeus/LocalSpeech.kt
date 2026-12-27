@@ -6,14 +6,13 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 
 @Composable
-internal fun LocalSpeech(onFinish: (String?, String?) -> Unit) {
+internal fun LocalSpeech(stop: Boolean, onWaiting: () -> Unit, onFinish: (String?, String?) -> Unit) {
     val context = LocalContext.current
     var engine by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var waiting by remember { mutableStateOf(false) }
@@ -36,7 +35,7 @@ internal fun LocalSpeech(onFinish: (String?, String?) -> Unit) {
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onPartialResults(partialResults: Bundle?) = Unit
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                override fun onEndOfSpeech() { waiting = true }
+                override fun onEndOfSpeech() { if (!finished) { waiting = true; onWaiting() } }
                 override fun onResults(results: Bundle?) {
                     val result = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim()
@@ -68,7 +67,10 @@ internal fun LocalSpeech(onFinish: (String?, String?) -> Unit) {
         kotlinx.coroutines.delay(if (waiting) 15000L else 60000L)
         finish(error = "Время диктовки истекло")
     }
-    AlertDialog({ finish() }, text = { Text(if (waiting) "Распознаю…" else "Говори · распознавание на телефоне") },
-        confirmButton = { TextButton({ waiting = true; engine?.stopListening() }, enabled = !waiting) { Text("Готово") } },
-        dismissButton = { TextButton({ finish() }) { Text("Отмена") } })
+    LaunchedEffect(stop) {
+        if (stop && !waiting && !finished) {
+            waiting = true
+            engine?.stopListening()
+        }
+    }
 }

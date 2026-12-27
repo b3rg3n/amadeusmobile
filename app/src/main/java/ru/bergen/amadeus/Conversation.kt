@@ -3,7 +3,7 @@ package ru.bergen.amadeus
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -38,12 +38,13 @@ internal fun ColumnScope.Conversation(state: AppState, active: Profile?, model: 
     val look = LocalLook.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    val canSend = !state.switching && !active?.model.isNullOrBlank() && !state.loadingPhoto &&
+    var speech by remember { mutableStateOf(SpeechPhase.Idle) }
+    val canSend = speech == SpeechPhase.Idle && !state.switching && !active?.model.isNullOrBlank() && !state.loadingPhoto &&
         (draft.isNotBlank() || state.photo != null)
     ChatPanel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             AttachmentButton(model, state)
-            Dictation(model, state)
+            Dictation(model, state, speech) { speech = it }
             val colors = MaterialTheme.colorScheme
             androidx.compose.foundation.text.BasicTextField(
                 value = draft, onValueChange = model::editDraft, maxLines = 4,
