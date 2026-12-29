@@ -24,8 +24,6 @@ private const val repo = "b3rg3n/amadeusmobile"
 private val client by lazy { OkHttpClient.Builder().followSslRedirects(false).callTimeout(3, TimeUnit.MINUTES).build() }
 
 internal suspend fun checkUpdate(): ApkUpdate? = withContext(Dispatchers.IO) {
-    val test = BuildConfig.APPLICATION_ID.endsWith(".otatest")
-    val prefix = if (test) "ota-test-v" else "v"
     val request = Request.Builder().url("https://api.github.com/repos/$repo/releases").build()
     val releases = client.newCall(request).execute().use {
         check(it.isSuccessful)
@@ -35,8 +33,8 @@ internal suspend fun checkUpdate(): ApkUpdate? = withContext(Dispatchers.IO) {
     for (i in 0 until releases.length()) {
         val release = releases.getJSONObject(i)
         val tag = release.getString("tag_name")
-        if (release.getBoolean("draft") || release.getBoolean("prerelease") != test || !tag.startsWith(prefix)) continue
-        val version = tag.removePrefix(prefix)
+        if (release.getBoolean("draft") || release.getBoolean("prerelease") || !tag.startsWith("v")) continue
+        val version = tag.removePrefix("v")
         val code = updateCode(version) ?: continue
         if (code <= (latest?.code ?: BuildConfig.VERSION_CODE)) continue
         val assets = release.getJSONArray("assets")

@@ -1,13 +1,28 @@
 name: Android release
 on:
   push:
-    tags: ['v*', 'ota-test-v*']
+    tags: ['v*']
 
 permissions:
   contents: write
 
 jobs:
+  publish-local:
+    if: github.ref_name == 'v0.1.4'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b543686d1d8a8815056d44906412ecbea18961ed
+          persist-credentials: false
+      - name: Verify and publish locally signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo 'dccedb1d07f06cbfa22735e4d943c55fb416afe43fd515e902f16bacc991459f  Amadeus-0.1.4.apk' | sha256sum -c -
+          gh release create v0.1.4 -R "$GITHUB_REPOSITORY" --verify-tag --latest --title 'Amadeus 0.1.4' --notes 'Обновления Amadeus для Android теперь доступны в настройках приложения.' Amadeus-0.1.4.apk
   release:
+    if: github.ref_name != 'v0.1.4'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -21,29 +36,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Prepare SDK and validate tag
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^(ota-test-)?v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]
           echo "VERSION=${GITHUB_REF_NAME##*v}" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
           echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
       - run: ./gradlew testDebugUnitTest
-      - name: Build isolated OTA pair with the same runner key
-        if: startsWith(github.ref_name, 'ota-test-v')
-        run: |
-          patch=${VERSION##*.}
-          (( patch > 0 ))
-          base=${VERSION%.*}.$((patch - 1))
-          for version in "$base" "$VERSION"; do
-            ./gradlew assembleRelease -PotaTest=true -PappVersion="$version"
-            cp app/build/outputs/apk/release/app-release.apk "Amadeus-$version.apk"
-            apksigner verify --print-certs "Amadeus-$version.apk" > "$version.cert"
-          done
-          cmp "$base.cert" "$VERSION.cert"
-          echo "BASE=$base" >> "$GITHUB_ENV"
       - name: Build stable APK
-        if: startsWith(github.ref_name, 'v')
         run: ./gradlew assembleRelease -PappVersion="$VERSION"
       - name: Sign stable APK
-        if: startsWith(github.ref_name, 'v')
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASS: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -61,9 +61,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ -n "${BASE:-}" ]]; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "Amadeus OTA $BASE → $VERSION" \
-              --notes "Установите Amadeus-$BASE.apk, откройте настройки Amadeus OTA и обновитесь до $VERSION. Отдельное тестовое приложение, ключ действует только для этой пары." Amadeus-*.apk
-          else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "Amadeus $VERSION" "Amadeus-$VERSION.apk"
-          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "Amadeus $VERSION" "Amadeus-$VERSION.apk"
