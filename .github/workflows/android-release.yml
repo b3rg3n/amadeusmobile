@@ -7,22 +7,7 @@ permissions:
   contents: write
 
 jobs:
-  publish-local:
-    if: github.ref_name == 'v0.1.4'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: b543686d1d8a8815056d44906412ecbea18961ed
-          persist-credentials: false
-      - name: Verify and publish locally signed APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo 'dccedb1d07f06cbfa22735e4d943c55fb416afe43fd515e902f16bacc991459f  Amadeus-0.1.4.apk' | sha256sum -c -
-          gh release create v0.1.4 -R "$GITHUB_REPOSITORY" --verify-tag --latest --title 'Amadeus 0.1.4' --notes 'Обновления Amadeus для Android теперь доступны в настройках приложения.' Amadeus-0.1.4.apk
   release:
-    if: github.ref_name != 'v0.1.4'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -56,7 +41,7 @@ jobs:
           printf '%s' "$KEYSTORE" | base64 --decode > "$store"
           apksigner sign --ks "$store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
             --out "Amadeus-$VERSION.apk" app/build/outputs/apk/release/app-release-unsigned.apk
-          apksigner verify "Amadeus-$VERSION.apk"
+          apksigner verify --print-certs "Amadeus-$VERSION.apk" | grep -F 'certificate SHA-256 digest: 55ff43cb1ae504795081dd1469e09725b49455e63c4f0bbe749b19d304e2177b'
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
