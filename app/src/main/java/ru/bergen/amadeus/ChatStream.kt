@@ -49,7 +49,7 @@ internal fun oneShotJson(json: JSONObject): RequestBody {
 }
 
 // One instance per user action. Stop also works before the HTTP call is ready.
-internal class ChatStream(private val receipts: Receipts, private val agent: Agent?) {
+internal class ChatStream(private val receipts: Receipts, private val agent: Agent, private val mode: ReplyMode) {
     @Volatile private var call: Call? = null
     @Volatile var stopped = false
         private set
@@ -61,7 +61,7 @@ internal class ChatStream(private val receipts: Receipts, private val agent: Age
     }
 
     fun stop() {
-        agent?.permission?.value?.answer?.complete(false)
+        agent.permission?.value?.answer?.complete(false)
         stopped = true
         call?.cancel()
     }
@@ -70,7 +70,7 @@ internal class ChatStream(private val receipts: Receipts, private val agent: Age
                     memory: AccountMemory, progress: suspend (Turn) -> Unit): Turn {
         profile.validate()
         val json = requestBody(turn, history, photo, memory)
-        if (agent != null) return agent.run(this, profile, token, turn, photo, json, receipts, progress)
+        if (mode != ReplyMode.Stream) return agent.run(this, mode, profile, token, turn, photo, json, receipts, progress)
         val request = Request.Builder().url("${profile.base}/chat/completions")
             .header("Accept", "text/event-stream")
             .apply { if (token.isNotEmpty()) header("Authorization", "Bearer $token") }

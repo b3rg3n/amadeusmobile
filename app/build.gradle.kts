@@ -32,7 +32,7 @@ android {
         applicationId = "ru.bergen.amadeus"
         minSdk = 26
         targetSdk = 37
-        val version = providers.gradleProperty("appVersion").getOrElse("0.1.4")
+        val version = providers.gradleProperty("appVersion").getOrElse("0.2.0")
         require(version.matches(Regex("[0-9]{1,3}\\.[0-9]{1,2}\\.[0-9]{1,2}")))
         val (major, minor, patch) = version.split('.').map { it.toInt() }
         versionCode = major * 10000 + minor * 100 + patch

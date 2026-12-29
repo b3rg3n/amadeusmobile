@@ -427,7 +427,8 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
             providerId = profile.id, modelId = profile.model, prompt = prompt)
         val sent = session.withTurn(turn).copy(draft = "")
         if (proposals.value[session.id]?.failed == true) dismissProposal(session.id)
-        val request = ChatStream(receipts, if (tools.value) agent else null)
+        val mode = replyMode(profile.provider, owner.isNotEmpty(), tools.value, prompt)
+        val request = ChatStream(receipts, agent, mode)
         tools.value = false
         stream = request
         mutableState.update { it.copy(busy = true, starting = true, notice = null) }
