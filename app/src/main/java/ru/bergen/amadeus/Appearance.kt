@@ -64,7 +64,10 @@ internal fun AmadeusTheme(dark: Boolean, content: @Composable () -> Unit) {
         prefs.edit().putString("accent", next.hex).putBoolean("glass", next.glass).apply()
     } }
     CompositionLocalProvider(LocalLook provides look, LocalUpdate provides update) {
-        MaterialTheme(colorScheme = remember(dark, look.hex) { scheme(dark, look.accent) }, content = content)
+        MaterialTheme(colorScheme = remember(dark, look.hex) { scheme(dark, look.accent) }) {
+            // Gradient panels draw their own background without a Material Surface.
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, content = content)
+        }
     }
 }
 

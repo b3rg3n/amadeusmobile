@@ -36,7 +36,6 @@ internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewMod
     PanelPage("Аккаунт Amadeus") {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("ai.studymanager.site", color = MaterialTheme.colorScheme.primary)
             if (state.switching) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (cloud.message.isNotBlank()) Text(cloud.message)
             if (state.busy || state.photo != null || state.loadingPhoto) Text("Завершите генерацию или уберите фото в чате.")
@@ -101,7 +100,7 @@ internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewMod
                 if (transfer.download) {
                     Text("Заменить ключ на телефоне? После восстановления выберите модель в подключениях.")
                     Password(secret) { secret = it }
-                } else Text(if (row == null) "Отправить ключ на ai.studymanager.site?" else "Перезаписать ключ в облаке ключом с телефона?")
+                } else Text(if (row == null) "Отправить ключ в облако Amadeus?" else "Перезаписать ключ в облаке ключом с телефона?")
             }
         }, confirmButton = {
             TextButton({
