@@ -14,7 +14,7 @@
     <string name="local_project">Без папки</string>
     <string name="storage_error">Ошибка локального хранилища. Изменения могут не сохраниться.</string>
     <string name="connections">Подключения</string>
-    <string name="invalid_url">Нужен HTTPS-адрес без логина, параметров и фрагмента. Для LM Studio путь — /v1.</string>
+    <string name="invalid_url">Нужен HTTPS-адрес без логина, параметров и фрагмента.</string>
     <string name="invalid_auth">Доступ отклонён. Проверьте ключ и права аккаунта.</string>
     <string name="rate_limit">Лимит запросов. Попробуйте позже.</string>
     <string name="catalog_error">Сервер не вернул каталог. Проверьте адрес API.</string>
@@ -34,7 +34,7 @@
     <string name="remove_connection">Удалить подключение</string>
     <string name="profile_name">Название</string>
     <string name="base_url">Адрес API, включая /v1</string>
-    <string name="address_hint">Только HTTPS. Для LM Studio нужен адрес ПК, не localhost. При смене адреса или типа прежний ключ и модель сбрасываются.</string>
+    <string name="address_hint">Только HTTPS. При смене адреса прежний ключ и модель сбрасываются.</string>
     <string name="replace_key">Новый ключ вместо сохранённого</string>
     <string name="optional_key">API-ключ (необязательно)</string>
     <string name="api_key">API-ключ</string>

@@ -46,12 +46,13 @@ internal fun ChatModel(state: AppState, registry: Registry, vm: ConnectionsViewM
     var filter by remember { mutableStateOf("") }
     val row = selected
     fun pick(profile: Profile) { if (!state.switching) { choose(profile); show = false } }
-    AlertDialog(onDismissRequest = { show = false }, title = { Text(row?.name ?: stringResource(R.string.chat_model)) },
+    AlertDialog(containerColor = dialogFill(), onDismissRequest = { show = false }, title = { Text(row?.name ?: stringResource(R.string.chat_model)) },
         text = {
             if (row == null) LazyColumn {
                 items(registry.profiles.values.filter { it.model.isNotBlank() }) { profile ->
                     val saved = state.choices.find { it.providerId == profile.id }?.modelId ?: profile.model
-                    ListItem(headlineContent = { Text(profile.name) }, supportingContent = { Text(saved) },
+                    ListItem(colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        headlineContent = { Text(profile.name) }, supportingContent = { Text(saved) },
                         modifier = Modifier.clickable { pick(profile.copy(model = saved)) },
                         trailingContent = { TextButton(onClick = { selected = profile }) {
                             Text(stringResource(R.string.models_list))

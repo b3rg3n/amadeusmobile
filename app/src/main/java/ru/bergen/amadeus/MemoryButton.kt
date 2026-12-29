@@ -43,7 +43,7 @@ internal fun MemoryButton(vm: AmadeusViewModel, state: AppState, compact: Boolea
         }
     }
     if (!show) return
-    AlertDialog(onDismissRequest = { show = false }, title = { Text("Общая память") },
+    AlertDialog(containerColor = dialogFill(), onDismissRequest = { show = false }, title = { Text("Общая память") },
         confirmButton = { TextButton({ show = false }) { Text("Готово") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,6 +110,7 @@ private fun FactDialog(edit: FactEdit, ready: Boolean, vm: AmadeusViewModel, clo
     val valid = removing || (!duplicate && key.isNotBlank() && key.length <= 256 &&
         value.isNotBlank() && value.length <= 8192)
     AlertDialog(
+        containerColor = dialogFill(),
         onDismissRequest = { if (ready) close() },
         title = { Text(when {
             edit.clear -> "Очистить общую память?"

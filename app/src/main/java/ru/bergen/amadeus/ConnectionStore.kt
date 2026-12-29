@@ -61,6 +61,7 @@ class ConnectionStore(context: Context, private val scope: String = "") {
         val prefs = data.data.first()
         val rows = Provider.entries.mapNotNull { p ->
             val json = JSONObject(prefs[p.row] ?: return@mapNotNull null)
+            if (json.getBoolean("studio")) return@mapNotNull null
             p to Profile(p, json.getString("id"), json.getString("name"), json.getString("base"),
                 json.getBoolean("studio"), prefs[p.secret] != null, json.getString("model"))
         }

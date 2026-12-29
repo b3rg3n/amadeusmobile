@@ -15,7 +15,7 @@ enum class Provider(val slot: String, val fixedId: String, val label: String, va
     Zai("zai", "8472d243-9bd9-424a-ab5a-4df72fe01e58", "Z.AI API", "https://api.z.ai/api/paas/v4",
         glm + listOf("glm-5.3-flash", "glm-5.3-flashx")),
     Coding("zai-coding", "91ab2c69-d53a-401b-b71e-e40483e738ad", "Z.AI Coding Plan", "https://api.z.ai/api/coding/paas/v4", glm),
-    Compatible("compatible", "", "OpenAI Compatible / LM Studio", "")
+    Compatible("compatible", "", "OpenAI Compatible", "")
 }
 
 data class Profile(val provider: Provider, val id: String, val name: String, val base: String,

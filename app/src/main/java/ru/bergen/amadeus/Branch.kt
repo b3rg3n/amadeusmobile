@@ -21,7 +21,7 @@ internal fun BranchActions(vm: AmadeusViewModel, turn: Turn, profile: Profile?, 
     val valid = parts.size <= 6 && parts.sumOf { it.optLong("size") } <= FILE_LIMIT && parts.all {
         it.optString("contentType") in listOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain")
     }
-    AlertDialog({ mode = 0 }, title = { Text("Новая ветка") }, text = {
+    AlertDialog({ mode = 0 }, containerColor = dialogFill(), title = { Text("Новая ветка") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("Предыдущая переписка копируется как текст. Исходный чат и его черновик останутся в истории.")
             if (mode == 1) OutlinedTextField(text, { text = it }, maxLines = 6)

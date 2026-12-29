@@ -7,8 +7,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -19,24 +20,42 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalFocusManager
 
 private const val HISTORY = 0
 private const val CHAT = 1
 private const val SETTINGS = 2
+private const val DETAIL = 3
+private const val EDITOR = 4
+
+internal enum class Detail { Account, Connections }
+
+internal fun pageCount(detail: Detail?, editor: Provider?) = when {
+    detail == null -> DETAIL
+    detail == Detail.Connections && editor != null -> EDITOR + 1
+    else -> DETAIL + 1
+}
 
 @Composable
 internal fun WorkspacePages(session: ChatSession, registry: Registry, connections: ConnectionsViewModel,
-    state: AppState, model: AmadeusViewModel, configure: () -> Unit, account: () -> Unit) {
-    val pager = rememberPagerState(initialPage = CHAT) { 3 }
+    state: AppState, model: AmadeusViewModel) {
+    var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
+    var editor by rememberSaveable { mutableStateOf<Provider?>(null) }
+    val pager = rememberPagerState(initialPage = CHAT) { pageCount(detail, editor) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     fun go(page: Int) {
         scope.launch { pager.animateScrollToPage(page, animationSpec = tween(320)) }
+    }
+    // Only append a page after the user picks a destination. Drop it after the return swipe.
+    LaunchedEffect(detail, editor) {
+        if (detail != null) pager.animateScrollToPage(pageCount(detail, editor) - 1, animationSpec = tween(320))
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
+            if (page < EDITOR) editor = null
+            if (page < DETAIL) detail = null
+        }
     }
     LaunchedEffect(pager, focus) {
         snapshotFlow { pager.isScrollInProgress }.collect { if (it) focus.clearFocus() }
@@ -44,7 +63,9 @@ internal fun WorkspacePages(session: ChatSession, registry: Registry, connection
     // Observe navigation state outside the workspace composition.
     val onSidePage = remember(pager) { derivedStateOf { pager.currentPage != CHAT } }
     @Composable fun PageBackHandler() {
-        BackHandler(onSidePage.value) { go(CHAT) }
+        BackHandler(onSidePage.value) {
+            if (!state.switching) go(if (pager.currentPage >= DETAIL) pager.currentPage - 1 else CHAT)
+        }
     }
     PageBackHandler()
     // Keep all three pages composed even at either edge; avoid rebuilding the far page
@@ -54,17 +75,21 @@ internal fun WorkspacePages(session: ChatSession, registry: Registry, connection
         AppState(session = session.copy(draft = ""), darkMode = state.darkMode, busy = state.busy,
             switching = state.switching, loadingPhoto = state.loadingPhoto, photo = state.photo)
     }
-    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 2) { page ->
+    HorizontalPager(state = pager, userScrollEnabled = !state.switching, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 2) { page ->
         when (page) {
-            HISTORY -> Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding().padding(16.dp)) {
-                    Text(stringResource(R.string.history), style = MaterialTheme.typography.headlineSmall)
-                    ChatHistory(sideState, model, registry.active) { go(CHAT) }
-                }
+            HISTORY -> PanelPage(stringResource(R.string.history)) {
+                ChatHistory(sideState, model, registry.active) { go(CHAT) }
             }
-            CHAT -> ChatScreen(session, registry, connections, configure, state, model,
+            CHAT -> ChatScreen(session, registry, connections, { detail = Detail.Connections }, state, model,
                 openHistory = { go(HISTORY) }, openSettings = { go(SETTINGS) })
-            SETTINGS -> SettingsScreen(sideState, model, registry.forChat(session), configure, account, pager.settledPage == SETTINGS)
+            SETTINGS -> SettingsScreen(sideState, model, registry.profiles.values,
+                { detail = Detail.Connections }, { detail = Detail.Account }, pager.settledPage == SETTINGS)
+            DETAIL -> when (detail) {
+                Detail.Account -> AccountScreen(model, connections)
+                Detail.Connections -> ConnectionsScreen(connections, null) { editor = it }
+                null -> Unit
+            }
+            EDITOR -> editor?.let { ConnectionsScreen(connections, it) {} }
         }
     }
 }
@@ -98,13 +123,10 @@ fun ChatScreen(session: ChatSession, registry: Registry, connections: Connection
 }
 
 @Composable
-fun SettingsScreen(state: AppState, model: AmadeusViewModel, active: Profile?, openConnections: () -> Unit, account: () -> Unit, visible: Boolean) {
+fun SettingsScreen(state: AppState, model: AmadeusViewModel, profiles: Collection<Profile>, openConnections: () -> Unit, account: () -> Unit, visible: Boolean) {
     val darkMode = state.darkMode
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.settings)) })
-    }) { insets ->
-        Column(Modifier.padding(insets).consumeWindowInsets(insets)
-            .then(if (visible) Modifier.imePadding() else Modifier).verticalScroll(rememberScrollState())) {
+    PanelPage(stringResource(R.string.settings)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             Row(
                 Modifier.fillMaxWidth().toggleable(darkMode, role = Role.Switch, onValueChange = model::setDarkMode)
                     .padding(16.dp), verticalAlignment = Alignment.CenterVertically
@@ -112,11 +134,11 @@ fun SettingsScreen(state: AppState, model: AmadeusViewModel, active: Profile?, o
                 Text(stringResource(R.string.dark_mode), Modifier.weight(1f))
                 Switch(checked = darkMode, onCheckedChange = null)
             }
-            if (active != null && active.provider in supported) {
+            profiles.forEach { active ->
                 androidx.compose.runtime.key(active, model) { BalanceRow(model, active, visible) }
             }
             AppearanceSettings()
-            Button(onClick = account, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            OutlinedButton(onClick = account, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text("Аккаунт и синхронизация")
             }
             OutlinedButton(onClick = openConnections, modifier = Modifier.fillMaxWidth().padding(16.dp)) {

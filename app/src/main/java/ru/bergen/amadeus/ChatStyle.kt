@@ -37,10 +37,28 @@ internal fun ChatPanel(modifier: Modifier = Modifier, user: Boolean = false,
         val shine = Color.White.copy(alpha = if (fill.luminance() < .5f) .26f else .85f)
         modifier.border(1.dp, Brush.linearGradient(listOf(shine, colors.outline.copy(alpha = .16f),
             Color.Transparent, shine)), shape).clip(shape)
-            .background(fill.copy(alpha = .76f))
+            .background(fill.copy(alpha = .48f))
             .background(Brush.verticalGradient(listOf(shine.copy(alpha = .07f), Color.Transparent), endY = 150f))
     } else modifier.clip(shape).background(fill)
     Column(surface, content = content)
+}
+
+@Composable
+internal fun dialogFill(): Color {
+    val colors = MaterialTheme.colorScheme
+    if (!LocalLook.current.glass) return colors.surfaceVariant
+    return lerp(colors.surfaceVariant, colors.primary, .06f).copy(alpha = .94f)
+}
+
+@Composable
+internal fun PanelPage(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().chatBackdrop().safeDrawingPadding().imePadding()
+        .padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        ChatPanel(Modifier.fillMaxWidth().weight(1f), content = content)
+    }
 }
 
 @Composable

@@ -28,7 +28,7 @@ internal fun ColumnScope.ChatHistory(state: AppState, model: AmadeusViewModel, d
     val ready = !state.busy && !state.loadingPhoto && !state.switching
     val navigate = ready && state.photo == null
     Button(onClick = { model.createChat(default); close() }, enabled = navigate,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) { Text(stringResource(R.string.chat)) }
+        modifier = Modifier.fillMaxWidth().padding(12.dp)) { Text(stringResource(R.string.chat)) }
     if (!navigate) Text(stringResource(if (state.photo != null) R.string.photo_lock else R.string.chat_lock),
         style = MaterialTheme.typography.bodySmall)
     LazyColumn(Modifier.weight(1f)) {
@@ -36,7 +36,10 @@ internal fun ColumnScope.ChatHistory(state: AppState, model: AmadeusViewModel, d
             val selected = chat.id == state.session?.id
             var menu by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NavigationDrawerItem(selected = selected, modifier = Modifier.weight(1f), onClick = {
+                NavigationDrawerItem(selected = selected,
+                    colors = NavigationDrawerItemDefaults.colors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .16f),
+                        unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent), modifier = Modifier.weight(1f), onClick = {
                     if (navigate && !selected) model.selectChat(chat.id)
                     if (navigate || selected) close()
                 }, label = {
@@ -61,7 +64,7 @@ internal fun ColumnScope.ChatHistory(state: AppState, model: AmadeusViewModel, d
     }
     rename?.let { target ->
         var title by remember(target.id) { mutableStateOf(target.title) }
-        AlertDialog(onDismissRequest = { rename = null }, title = { Text(stringResource(R.string.rename_chat)) },
+        AlertDialog(containerColor = dialogFill(), onDismissRequest = { rename = null }, title = { Text(stringResource(R.string.rename_chat)) },
             text = { OutlinedTextField(title, { if (it.length <= 120) title = it }, singleLine = true) },
             confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = {
                 model.renameChat(target.id, title); rename = null
@@ -69,7 +72,7 @@ internal fun ColumnScope.ChatHistory(state: AppState, model: AmadeusViewModel, d
             dismissButton = { TextButton(onClick = { rename = null }) { Text(stringResource(R.string.cancel_action)) } })
     }
     delete?.let { target ->
-        AlertDialog(onDismissRequest = { delete = null }, title = { Text(stringResource(R.string.delete_chat)) },
+        AlertDialog(containerColor = dialogFill(), onDismissRequest = { delete = null }, title = { Text(stringResource(R.string.delete_chat)) },
             text = { Text(stringResource(R.string.delete_question, target.title)) },
             confirmButton = { TextButton(onClick = {
                 model.deleteChat(target.id); delete = null

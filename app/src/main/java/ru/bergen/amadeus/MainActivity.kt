@@ -10,9 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,22 +47,9 @@ class MainActivity : ComponentActivity() {
                     android.widget.Toast.makeText(this@MainActivity, R.string.storage_error, android.widget.Toast.LENGTH_LONG).show()
                 }
             }
-            val nav = rememberNavController()
             val connections: ConnectionsViewModel = viewModel(key = "connections:$epoch")
             val registry by connections.registry.collectAsStateWithLifecycle()
-            NavHost(nav, startDestination = "chat") {
-                composable("connections") {
-                    ConnectionsScreen(connections) { nav.popBackStack() }
-                }
-                composable("chat") {
-                    WorkspacePages(session, registry, connections, state, model,
-                        configure = { nav.navigate("connections") { launchSingleTop = true } },
-                        account = { nav.navigate("account") })
-                }
-                composable("account") {
-                    AccountScreen(model, connections) { nav.popBackStack() }
-                }
-            }
+            WorkspacePages(session, registry, connections, state, model)
         }
     }
 }

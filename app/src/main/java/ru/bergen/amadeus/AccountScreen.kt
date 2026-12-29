@@ -23,7 +23,7 @@ private fun Password(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewModel, back: () -> Unit) {
+internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val cloud by vm.cloud.collectAsStateWithLifecycle()
     val registry by connections.registry.collectAsStateWithLifecycle()
@@ -33,11 +33,9 @@ internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewMod
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Transfer?>(null) }
     BackHandler(state.switching) {}
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+    PanelPage("Аккаунт Amadeus") {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(back, enabled = !state.switching) { Text("← Настройки") }
-            Text("Аккаунт Amadeus", style = MaterialTheme.typography.headlineSmall)
             Text("ai.studymanager.site", color = MaterialTheme.colorScheme.primary)
             if (state.switching) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (cloud.message.isNotBlank()) Text(cloud.message)
@@ -97,7 +95,7 @@ internal fun AccountScreen(vm: AmadeusViewModel, connections: ConnectionsViewMod
         var secret by remember { mutableStateOf("") }
         val p = transfer.provider
         val row = transfer.row
-        AlertDialog(onDismissRequest = { confirm = null }, title = { Text(p.label) }, text = {
+        AlertDialog(containerColor = dialogFill(), onDismissRequest = { confirm = null }, title = { Text(p.label) }, text = {
             Column {
                 Text("${cloud.email} · ${row?.name ?: p.label}")
                 if (transfer.download) {

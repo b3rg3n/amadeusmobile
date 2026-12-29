@@ -38,7 +38,7 @@ internal fun AttachmentButton(model: AmadeusViewModel, state: AppState) {
         enabled = !state.switching && !state.busy && !state.loadingPhoto) {
         Icon(painterResource(R.drawable.ic_clip), "Прикрепить")
     }
-    if (expanded) ModalBottomSheet(onDismissRequest = { expanded = false }) {
+    if (expanded) ModalBottomSheet(containerColor = dialogFill(), onDismissRequest = { expanded = false }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Прикрепить", Modifier.padding(12.dp), style = MaterialTheme.typography.titleLarge)
             DropdownMenuItem(text = { Text("Выбрать фото из галереи") }, onClick = {

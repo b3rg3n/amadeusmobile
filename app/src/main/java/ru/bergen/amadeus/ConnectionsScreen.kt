@@ -2,7 +2,6 @@
 
 package ru.bergen.amadeus
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -19,19 +17,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun ConnectionsScreen(vm: ConnectionsViewModel, back: () -> Unit) {
+fun ConnectionsScreen(vm: ConnectionsViewModel, p: Provider?, select: (Provider) -> Unit) {
     val registry by vm.registry.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val feedback by vm.notice.collectAsStateWithLifecycle()
-    var selected by rememberSaveable { mutableStateOf<Provider?>(null) }
-    val p = selected
-    BackHandler(p != null) { selected = null }
-    Scaffold(modifier = Modifier.imePadding(), topBar = {
-        TopAppBar(title = { Text(p?.label ?: stringResource(R.string.connections)) }, navigationIcon = {
-            TextButton(onClick = { if (p == null) back() else selected = null }) { Text(stringResource(R.string.back)) }
-        })
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+    PanelPage(p?.label ?: stringResource(R.string.connections)) {
+        Column(Modifier.fillMaxSize()) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             feedback?.takeIf { it.first == p || it.first == null }?.let {
                 Text(stringResource(it.second), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.primary)
@@ -39,13 +30,14 @@ fun ConnectionsScreen(vm: ConnectionsViewModel, back: () -> Unit) {
             if (p == null) LazyColumn {
                 items(Provider.entries) { provider ->
                     val row = registry.profiles[provider]
-                    ListItem(headlineContent = { Text(provider.label) }, supportingContent = {
+                    ListItem(colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        headlineContent = { Text(provider.label) }, supportingContent = {
                         Text(when {
                             row == null -> stringResource(R.string.not_configured)
                             row == registry.active -> stringResource(R.string.current_model, row.name, row.model)
                             else -> row.model.ifBlank { stringResource(R.string.configured) }
                         })
-                    }, modifier = Modifier.clickable(enabled = !busy) { selected = provider })
+                    }, modifier = Modifier.clickable(enabled = !busy) { select(provider) })
                 }
             } else key(p) { ProfileEditor(p, registry.profiles[p], vm, busy) }
         }
@@ -59,11 +51,11 @@ private fun ProfileEditor(p: Provider, row: Profile?, vm: ConnectionsViewModel, 
     var token by remember { mutableStateOf("") }
     var name by remember(row?.name) { mutableStateOf(row?.name.orEmpty()) }
     var base by remember(row?.base) { mutableStateOf(row?.base ?: p.base) }
-    var studio by remember(row?.studio) { mutableStateOf(row?.studio == true) }
+    val studio = false
     var filter by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
     val dirty = row == null || token.isNotEmpty() || base != row.base || studio != row.studio || name != row.name
-    if (confirm && row != null) AlertDialog(onDismissRequest = { confirm = false },
+    if (confirm && row != null) AlertDialog(containerColor = dialogFill(), onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.confirm_remove)) },
         confirmButton = { TextButton(onClick = { confirm = false; token = ""; vm.remove(row) }) {
             Text(stringResource(R.string.remove_connection))
@@ -71,10 +63,6 @@ private fun ProfileEditor(p: Provider, row: Profile?, vm: ConnectionsViewModel, 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             if (p == Provider.Compatible) {
-                Row {
-                    Checkbox(studio, { studio = it }, enabled = !busy)
-                    Text("LM Studio", Modifier.padding(top = 12.dp))
-                }
                 OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), enabled = !busy,
                     singleLine = true, label = { Text(stringResource(R.string.profile_name)) })
                 OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), enabled = !busy,
@@ -116,7 +104,8 @@ private fun ProfileEditor(p: Provider, row: Profile?, vm: ConnectionsViewModel, 
                 Text(stringResource(R.string.pick_model), style = MaterialTheme.typography.bodySmall)
             }
             items(models.filter { it.contains(filter.trim(), ignoreCase = true) }) { id ->
-                ListItem(headlineContent = { Text(id) }, modifier = Modifier.clickable(enabled = !busy) { vm.activate(row, id) })
+                ListItem(colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        headlineContent = { Text(id) }, modifier = Modifier.clickable(enabled = !busy) { vm.activate(row, id) })
             }
         }
     }
