@@ -179,7 +179,7 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val connections = ConnectionStore(application, (application as AmadeusApplication).api.owner)
-    internal val tools = MutableStateFlow(false)
+    internal suspend fun balance(p: Profile) = providerBalance(p, connections.token(p))
     internal val agent by lazy { Agent(getApplication<Application>(), owner, api) }
     private var stream: ChatStream? = null
 
@@ -218,7 +218,6 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         val before = state.value
         val active = before.session ?: return
         if (before.switching || before.busy || before.loadingPhoto) return
-        tools.value = false
         mutableState.update { it.copy(switching = true) }
         drafts.trySend {
             try {
@@ -393,7 +392,6 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
         val fork = ChatSession(title = ("Ветка · " + active.title).take(119).trimEnd { it.isHighSurrogate() },
             titleSource = "preview", draft = text, providerId = active.providerId, modelId = active.modelId)
         if (active.id in memory.value.excluded) configureMemory(excluded = memory.value.excluded + fork.id)
-        tools.value = false
         mutableState.update { it.copy(switching = true) }
         drafts.trySend {
             try {
@@ -427,9 +425,8 @@ class AmadeusViewModel(application: Application) : AndroidViewModel(application)
             providerId = profile.id, modelId = profile.model, prompt = prompt)
         val sent = session.withTurn(turn).copy(draft = "")
         if (proposals.value[session.id]?.failed == true) dismissProposal(session.id)
-        val mode = replyMode(profile.provider, owner.isNotEmpty(), tools.value, prompt)
+        val mode = replyMode(owner.isNotEmpty())
         val request = ChatStream(receipts, agent, mode)
-        tools.value = false
         stream = request
         mutableState.update { it.copy(busy = true, starting = true, notice = null) }
         viewModelScope.launch {

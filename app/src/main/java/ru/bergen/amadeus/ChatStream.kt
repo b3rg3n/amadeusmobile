@@ -61,7 +61,6 @@ internal class ChatStream(private val receipts: Receipts, private val agent: Age
     }
 
     fun stop() {
-        agent.permission?.value?.answer?.complete(false)
         stopped = true
         call?.cancel()
     }
@@ -69,12 +68,17 @@ internal class ChatStream(private val receipts: Receipts, private val agent: Age
     suspend fun run(profile: Profile, token: String, turn: Turn, history: List<Turn>, photo: Photo?,
                     memory: AccountMemory, progress: suspend (Turn) -> Unit): Turn {
         profile.validate()
-        val json = requestBody(turn, history, photo, memory)
-        if (mode != ReplyMode.Stream) return agent.run(this, mode, profile, token, turn, photo, json, receipts, progress)
+        fun body() = requestBody(turn, history, photo, memory)
+        try {
+            return agent.run(this, mode, profile, token, turn, photo, body(), receipts, progress)
+        } catch (_: ToolsRejected) {
+            if (profile.provider == Provider.Plus)
+                return agent.run(this, ReplyMode.Whole, profile, token, turn, photo, body(), receipts, progress)
+        }
         val request = Request.Builder().url("${profile.base}/chat/completions")
             .header("Accept", "text/event-stream")
             .apply { if (token.isNotEmpty()) header("Authorization", "Bearer $token") }
-            .post(oneShotJson(json)).build()
+            .post(oneShotJson(body())).build()
         val pending = client.newCall(request)
         call = pending
         coroutineContext.ensureActive()

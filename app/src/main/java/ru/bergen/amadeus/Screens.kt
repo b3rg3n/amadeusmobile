@@ -47,7 +47,6 @@ internal fun WorkspacePages(session: ChatSession, registry: Registry, connection
         BackHandler(onSidePage.value) { go(CHAT) }
     }
     PageBackHandler()
-    ToolPermission(model)
     // Keep all three pages composed even at either edge; avoid rebuilding the far page
     // on the first frame of the return swipe.
     val sideState = androidx.compose.runtime.remember(session.id, state.darkMode, state.busy,
@@ -113,9 +112,8 @@ fun SettingsScreen(state: AppState, model: AmadeusViewModel, active: Profile?, o
                 Text(stringResource(R.string.dark_mode), Modifier.weight(1f))
                 Switch(checked = darkMode, onCheckedChange = null)
             }
-            Row(Modifier.padding(horizontal = 12.dp)) {
-                ToolsButton(model, state)
-                if (active != null && active.provider in supported) Money(model, active, state)
+            if (active != null && active.provider in supported) {
+                androidx.compose.runtime.key(active, model) { BalanceRow(model, active, visible) }
             }
             AppearanceSettings()
             Button(onClick = account, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {

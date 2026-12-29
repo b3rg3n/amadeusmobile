@@ -8,7 +8,6 @@ import java.net.Inet4Address
 import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.withTimeoutOrNull
 
 // Resolve directly in the client's DNS hook: validation applies to the actual socket addresses.
 private val webClient = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).dns(object : Dns {
@@ -22,7 +21,7 @@ private val webClient = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).dns(object 
 }).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
     .callTimeout(18, TimeUnit.SECONDS).build()
 
-internal suspend fun Agent.web(name: String, value: String, stream: ChatStream, api: CloudApi): String {
+internal suspend fun web(name: String, value: String, stream: ChatStream, api: CloudApi): String {
     require(value.isNotBlank() && value.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
     val search = name == "search_public_web"
     val url = if (search) null else value.toHttpUrl().also {
@@ -31,12 +30,7 @@ internal suspend fun Agent.web(name: String, value: String, stream: ChatStream, 
     }
     val target = url?.toString() ?: value
     require(target.length <= if (search) 512 else 2048)
-    val p = Permission((if (search) "Отправить запрос в поиск Amadeus" else "Открыть страницу с телефона") +
-        " и передать результат модели?\n\n$target")
-    permission.value = p
-    try {
-        check(!stream.stopped && withTimeoutOrNull(90_000) { p.answer.await() } == true && !stream.stopped)
-    } finally { permission.compareAndSet(p, null) }
+    check(!stream.stopped)
     val result = if (url == null) {
         api.call("/search", "POST", JSONObject().put("query", target).put("limit", 5), stream)
     } else {
