@@ -1,0 +1,27 @@
+name: Retire OTA test release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/retire-ota-test.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only the 0.1.3 test prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=ota-test-v0.1.3
+          [[ $(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isPrerelease -q .isPrerelease) == true ]]
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
+      - name: Check release signing configuration
+        if: always()
+        env:
+          READY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_STORE_PASSWORD != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        id: signing
+        run: echo "ready=$READY" >> "$GITHUB_OUTPUT"
+      - name: Signing setup needed
+        if: steps.signing.outputs.ready != 'true'
+        run: echo 'Configure Android signing before tagging a stable release.' >> "$GITHUB_STEP_SUMMARY"
