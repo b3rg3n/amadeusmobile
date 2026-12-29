@@ -126,6 +126,7 @@ fun SettingsScreen(state: AppState, model: AmadeusViewModel, active: Profile?, o
             }
             Text(stringResource(R.string.session_note), Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodySmall)
+            UpdateSettings(visible)
         }
     }
 }

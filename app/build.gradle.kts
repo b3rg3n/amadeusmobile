@@ -9,6 +9,7 @@ ksp {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     val cameraX = "1.5.3"
     implementation("androidx.camera:camera-camera2:$cameraX")
     implementation("androidx.camera:camera-lifecycle:$cameraX")
@@ -31,11 +32,25 @@ android {
         applicationId = "ru.bergen.amadeus"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        val version = providers.gradleProperty("appVersion").getOrElse("0.1.1")
+        require(version.matches(Regex("[0-9]{1,3}\\.[0-9]{1,2}\\.[0-9]{1,2}")))
+        val (major, minor, patch) = version.split('.').map { it.toInt() }
+        versionCode = major * 10000 + minor * 100 + patch
+        versionName = version
     }
 
-    buildFeatures { compose = true }
+    if (providers.gradleProperty("otaTest").orNull == "true") {
+        buildTypes.named("release") {
+            applicationIdSuffix = ".otatest"
+            signingConfig = signingConfigs.getByName("debug")
+            manifestPlaceholders["appLabel"] = "Amadeus OTA"
+        }
+    }
+    defaultConfig.manifestPlaceholders["appLabel"] = "@string/app_name"
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
